@@ -16,7 +16,10 @@
 - **CLAUDE.md trim (455d2bc):** 309 -> 291 lines; Keyboard/Review Prompt/Share/Tutorial/itch.io detail moved verbatim to REGRESSION_TRAPS.md, stubs keep the "don't do X" rules. Not compared line by line against the old text (spot-checked key rules present).
 - README not changed (nothing user-facing).
 
+- **Play search/tester investigation (Console only, no repo change):** production is live at 100% on 1.9.2; internal track still Active on 43 (1.9.1). Developer's account was in the 27-email "Internal Testers for Wordout" list, hence "(Internal Beta)". User approved removing only their own email (now 26); I saved it via Chrome. Phone then found the app in search after reinstall but still shows the label. Opt-in link retrieved read-only for the user to "Leave the program". Not confirmed: non-tester search visibility. Details: REGRESSION_TRAPS.md.
+
 ## Exact next step
+0. Leave the internal-test program on the phone (opt-in link), clear Play Store cache, recheck label; test search from a non-tester account.
 1. Device check: all daily done -> 2-out at Extreme shows 5 rows (not verified on a device yet).
 2. Still open from session 43: Reddit rules / dev.to draft, `reviewLastOutcome` device check, CLAUDE.md still 291 lines vs ~200 budget; remaining candidates are active architecture (Key Design Decisions, Animation sequence, Daily Gate) — only with user OK.
 
