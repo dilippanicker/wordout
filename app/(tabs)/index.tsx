@@ -23,8 +23,7 @@ import { useGameStore, GuessResult, LetterResult } from '@/store/gameStore';
 import { useQuordleStore, QuordleGuess } from '@/store/quordleStore';
 import { useSettingsStore, boardCountName, BOARD_COUNTS, BoardCount, maxGuessesForDifficulty, Difficulty } from '@/store/settingsStore';
 import { useDailyStore, getDailyIndex } from '@/store/dailyStore';
-import { nextPracticeTarget } from '@/utils/practiceRound';
-import { advancePractice, allLevelStatuses, currentPracticeLevel, levelStatuses, markPracticeEntered, restoreLastPracticeBoard, resumePracticeOnStartup, whenPracticeHydrated } from '@/store/practiceProgress';
+import { advancePractice, currentPracticeLevel, markPracticeEntered, nextPracticeStepFromScreen, restoreLastPracticeBoard } from '@/store/practiceProgress';
 import { DIFFICULTY_CYCLE, accessibleDailyDifficulties, stepDailyDifficulty, isDailyDeadEndStep } from '@/utils/dailyDifficultyCycle';
 import { useStatsStore, emptyBoardStats } from '@/store/statsStore';
 import { scheduleReviewAfterWin } from '@/utils/reviewPrompt';
@@ -234,7 +233,6 @@ export default function WordleScreen() {
   const HEADER_H = 50;
   const MSG_H = 44;
   const DOTS_H = 36;       // multi-board indicator row
-  const LEVEL_LABEL_H = 18; // multi-board practice label row ("3-out · Easy 🐣✓💪✗💀")
   const WORD_DOTS_H = 44;  // single-board mode icon row (includes label)
   const TAB_H = 50 + insets.bottom;   // BottomStrip content + bottom safe area
   const TILE_GAP = 4;
@@ -255,14 +253,6 @@ export default function WordleScreen() {
   // Derived state
   const isQuordle = gameMode === 'quordle';
   const isDaily = !isQuordle && dailyStore.activeWordleMode === 'daily';
-  // Practice label: "<n>-out · Easy 🐣✓💪✗💀" — ✓ won, ✗ lost, bare = unfinished at this level.
-  // Reads both game stores through levelStatuses(); this component re-renders on any of them.
-  const practiceLevel = currentPracticeLevel();
-  const practiceStatuses = levelStatuses(language, practiceLevel);
-  const practiceLabel = `${boardCountName(practiceLevel)} · ${difficulty.charAt(0).toUpperCase() + difficulty.slice(1)} `
-    + DIFFICULTY_CYCLE
-      .map(d => `${DIFFICULTY_EMOJI[d]}${practiceStatuses[d] === 'won' ? '✓' : practiceStatuses[d] === 'lost' ? '✗' : ''}`)
-      .join('');
 
   // Active daily difficulty and game state
   const activeDailyDiff = dailyStore.activeDailyDifficulty;
@@ -353,11 +343,6 @@ export default function WordleScreen() {
     }
     // Else: restore last played (activeWordleMode + activeDailyDifficulty as persisted)
   }, []);
-
-  // Startup: a Practice win whose auto-advance never ran (killed mid-transition) goes straight
-  // to the next target. Waits for every persisted store; a loss, or a win reopened after a manual
-  // switch, does not move. See resumePracticeOnStartup.
-  useEffect(() => whenPracticeHydrated(() => { resumePracticeOnStartup(); }), []);
 
   // First-launch tutorial: fires once unless the user opted out via "Don't show again"
   useEffect(() => {
@@ -541,13 +526,6 @@ export default function WordleScreen() {
       }
       return;
     }
-    // A finished Practice game's ↺ (win or loss) jumps to the next target — same one auto-advance
-    // uses. An unfinished game's ↺ re-rolls only that game's word(s); it stays unfinished and
-    // the level's other games are untouched.
-    if (activeGameStatus !== 'playing') {
-      advancePractice();
-      return;
-    }
     const doIt = () => {
       if (isQuordle) {
         useQuordleStore.getState().newGame();
@@ -591,26 +569,27 @@ export default function WordleScreen() {
           }, 1450);
         }
       }
-      // Practice auto-advance — WIN only, never after a loss (the lost board stays on screen).
-      // Same peek as Daily, then the next target: first unfinished difficulty at this level, else
-      // the next level up (see utils/practiceRound). The guard drops the advance if the player
-      // switched board/mode/difficulty during the peek.
+      // Practice auto-advance — WIN only; a loss leaves the player where they are. Same peek as
+      // Daily, then the next step (Easy → Hard → Extreme → next board count; 8-out wraps to
+      // 1-out), switched exactly as a manual press would. The guard drops the advance if the
+      // player switched board/mode/difficulty during the peek.
       if (!isDaily && activeGameStatus === 'won') {
         const start = { level: currentPracticeLevel(), diff: useSettingsStore.getState().difficulty };
-        const target = nextPracticeTarget(allLevelStatuses(language), start.level);
-        setPeekDiffEmoji(DIFFICULTY_EMOJI[target.difficulty]);
-        peekScale.value = withSequence(
-          withTiming(1.7, { duration: 200 }),
-          withDelay(1000, withTiming(1, { duration: 200 })),
-        );
-        setTimeout(() => {
-          setPeekDiffEmoji(null);
-          const stillHere = currentPracticeLevel() === start.level
-            && useSettingsStore.getState().difficulty === start.diff
-            && (useSettingsStore.getState().gameMode === 'quordle' || useDailyStore.getState().activeWordleMode === 'practice')
-            && useGameStore.getState().pendingAdvance;
-          if (stillHere) advancePractice();
-        }, 1450);
+        const next = nextPracticeStepFromScreen();
+        if (next) {
+          setPeekDiffEmoji(DIFFICULTY_EMOJI[next.difficulty]);
+          peekScale.value = withSequence(
+            withTiming(1.7, { duration: 200 }),
+            withDelay(1000, withTiming(1, { duration: 200 })),
+          );
+          setTimeout(() => {
+            setPeekDiffEmoji(null);
+            const stillHere = currentPracticeLevel() === start.level
+              && useSettingsStore.getState().difficulty === start.diff
+              && (useSettingsStore.getState().gameMode === 'quordle' || useDailyStore.getState().activeWordleMode === 'practice');
+            if (stillHere) advancePractice();
+          }, 1450);
+        }
       }
       // In-app review: any full win (all boards solved for n-out), never a loss.
       // activeGameStatus is 'won' only when every board is solved. Once per win —
@@ -627,7 +606,7 @@ export default function WordleScreen() {
     setOverlayLocked(false);
     prevGameStatusRef.current = activeGameStatus;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isQuordle, isDaily, boardCount, dailyStore.activeDailyDifficulty, wordleStore.lastDifficulty, quordleStore.difficulty]);
+  }, [isQuordle, isDaily, boardCount, dailyStore.activeDailyDifficulty]);
 
   useEffect(() => {
     const prev = prevGameStatusRef.current;
@@ -877,7 +856,7 @@ export default function WordleScreen() {
     const qKeyStatuses = deriveQuordleKeyStatuses(qGuesses, activeBoard);
     const solvedCount = solvedBoards.filter(Boolean).length;
 
-    const qAvailH = totalH - KBD_H - DOTS_H - LEVEL_LABEL_H;
+    const qAvailH = totalH - KBD_H - DOTS_H;
     const BOARD_PAGE_PAD = 12; // boardPage paddingTop(8) + paddingBottom(4) — prevents last row clip
     const qFallbackTile = Math.max(20, Math.min(72,
       Math.min(Math.floor(availableWidth / 5) - TILE_GAP, Math.floor((qAvailH - BOARD_PAGE_PAD) / maxGuesses) - TILE_GAP),
@@ -894,10 +873,6 @@ export default function WordleScreen() {
           diffPeekStyle: peekAnimStyle,
           diffPeekEmoji: peekDiffEmoji,
         })}
-
-        <Text style={[styles.modeLabel, styles.levelLabel]} numberOfLines={1} adjustsFontSizeToFit>
-          {practiceLabel}
-        </Text>
 
         {/* Board progress indicators */}
         {bc > 1 && (
@@ -951,7 +926,7 @@ export default function WordleScreen() {
                 style={[styles.boardPage, { width: screenW, backgroundColor: colors.background }]}
               >
                 <GameBoard
-                  key={`${boardCount}-${quordleStore.difficulty}-${i}`}
+                  key={`${boardCount}-${i}`}
                   words={visibleGuesses.map(g => g.word)}
                   boardResults={visibleGuesses.map(g => g.boardResults[i])}
                   currentGuess={isSolved ? '' : qCurrent}
@@ -1082,8 +1057,8 @@ export default function WordleScreen() {
         >
           <View style={[styles.modeIconPill, { opacity: isDaily ? 0.45 : 1 }]}>
             {!isDaily && (
-              <Text style={[styles.modeLabel, { maxWidth: 230 }]} numberOfLines={1} adjustsFontSizeToFit>
-                {practiceLabel}
+              <Text style={styles.modeLabel} numberOfLines={1}>
+                {`Practice · ${difficulty.charAt(0).toUpperCase() + difficulty.slice(1)}`}
               </Text>
             )}
             <View style={[styles.modeIconSquare, {
@@ -1104,7 +1079,7 @@ export default function WordleScreen() {
           : {})}
       >
         <GameBoard
-          key={isDaily ? `daily-${activeDailyDiff}` : `practice-${wordleStore.lastDifficulty}`}
+          key={isDaily ? `daily-${activeDailyDiff}` : 'practice'}
           guesses={guesses}
           currentGuess={currentGuess}
           tileSize={wordleTileSize}
@@ -1374,12 +1349,6 @@ const styles = StyleSheet.create({
     maxWidth: 160,
   },
   // Multi-board progress indicators
-  levelLabel: {
-    height: 18,
-    lineHeight: 18,
-    alignSelf: 'center',
-    maxWidth: 260,
-  },
   dotRow: {
     flexDirection: 'row',
     alignItems: 'center',

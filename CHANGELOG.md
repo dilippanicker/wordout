@@ -4,12 +4,10 @@ All notable changes to Wordout are documented here.
 
 ## [Unreleased]
 ### Added
-- Practice now climbs a ladder: Wordout → 2-out → 3-out → 4-out → 6-out → 8-out, with three games (Easy, Hard, Extreme) at each level. Win a game and you move on automatically to the next unfinished game, and to the next board count once all three are done. After 8-out you start a fresh 8-out. The ribbon shows which of the three you've finished (🐣✓💪✗💀).
-- Practice progress now survives closing the app, including half-finished boards at every level. If the app closes right after a win, it opens on the next game.
+- Practice now moves on by itself after a win: Easy → Hard → Extreme → the next board count (Wordout → 2-out → 3-out → 4-out → 6-out → 8-out), and after 8-out Extreme back to Wordout. A loss leaves you where you are; pick the next game yourself.
+- Practice remembers your current board (board count, difficulty and the board itself) when you close the app, for single-board and multi-board Practice alike.
 - Going from Daily back to Practice returns you to the last Practice board you were on.
 ### Changed
-- A loss never moves you. The lost board stays on screen; pick another difficulty or board count, or tap ↺ to jump to the next unfinished game.
-- ↺ New Game in Practice re-rolls only the current game; on a finished game it jumps to the next unfinished one.
 - Changing difficulty from Settings in multi-board Practice no longer wipes your other boards, and works after a finished game.
 
 ## [1.9.2] — 2026-11-16

@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useGameStore } from './gameStore';
 import { useSettingsStore, Language, Difficulty, maxGuessesForDifficulty } from './settingsStore';
 import { useStatsStore } from './statsStore';
 import answerListEnUs from '../assets/wordlists/answers_en_us.json';
@@ -77,9 +76,6 @@ interface QuordleState {
   // or 'easy' if n has never been visited) — callers must pass this to setDifficulty().
   switchBoardCount: (n: number) => Difficulty;
   switchDifficulty: (difficulty: Difficulty) => void;
-  // Discards every game at board-count n (current language) and starts a fresh n-out at Easy.
-  // Used only for the Practice ladder's 8-out wrap. Caller mirrors the result to settings.
-  resetLevel: (n: number) => void;
   // Snapshot-aware language switch, mirroring switchDifficulty — called from the
   // settingsStore subscribe below, which has both the old and new language in hand.
   switchLanguage: (oldLanguage: Language, newLanguage: Language) => void;
@@ -233,10 +229,7 @@ export const useQuordleStore = create<QuordleState>()(persist((set, get) => {
 
       if (newStatus !== 'playing') {
         useStatsStore.getState().recordResult(newStatus === 'won', newGuesses.length, String(boardCount));
-        if (newStatus === 'won') {
-          useSettingsStore.getState().incrementTotalWins();
-          useGameStore.getState().setPendingAdvance(true); // see gameStore.pendingAdvance
-        }
+        if (newStatus === 'won') useSettingsStore.getState().incrementTotalWins();
       }
     },
 
@@ -259,13 +252,11 @@ export const useQuordleStore = create<QuordleState>()(persist((set, get) => {
       const newSnapshots = { ...snapshots };
       delete newSnapshots[snapshotKey(language, difficulty, boardCount)];
       set({ ...initialState(language, boardCount), snapshots: newSnapshots });
-      useGameStore.getState().setPendingAdvance(false);
     },
 
     switchBoardCount: (n) => {
       const current = get();
       const language = current.liveLanguage;
-      useGameStore.getState().setPendingAdvance(false);
       // Save the current game state under its own language+difficulty+board-count.
       const newSnapshots = { ...current.snapshots, [snapshotKey(language, current.difficulty, current.boardCount)]: captureSnapshot(current) };
       const newLastDifficulty = { ...current.lastDifficultyByBoardCount, [current.boardCount]: current.difficulty };
@@ -285,7 +276,6 @@ export const useQuordleStore = create<QuordleState>()(persist((set, get) => {
       // Own language + board-count, never settings (drifts while 1-out/Daily is open).
       const { liveLanguage: language, boardCount } = current;
       if (newDifficulty === current.difficulty) return;
-      useGameStore.getState().setPendingAdvance(false);
       // Save the current game state under its own language+difficulty+board-count.
       const newSnapshots = { ...current.snapshots, [snapshotKey(language, current.difficulty, current.boardCount)]: captureSnapshot(current) };
       const newLastDifficulty = { ...current.lastDifficultyByBoardCount, [boardCount]: newDifficulty };
@@ -316,26 +306,10 @@ export const useQuordleStore = create<QuordleState>()(persist((set, get) => {
       }
     },
 
-    resetLevel: (n) => {
-      const current = get();
-      const language = current.liveLanguage;
-      const snaps = { ...current.snapshots };
-      const lastDiff = { ...current.lastDifficultyByBoardCount };
-      if (current.boardCount !== n) {
-        snaps[snapshotKey(language, current.difficulty, current.boardCount)] = captureSnapshot(current);
-        lastDiff[current.boardCount] = current.difficulty;
-      }
-      for (const d of ['easy', 'hard', 'extreme'] as Difficulty[]) delete snaps[snapshotKey(language, d, n)];
-      lastDiff[n] = 'easy';
-      set({ ...initialState(language, n, 'easy'), snapshots: snaps, lastDifficultyByBoardCount: lastDiff });
-      useGameStore.getState().setPendingAdvance(false);
-    },
-
     switchLanguage: (_oldLanguage, newLanguage) => {
       const current = get();
       const oldLanguage = current.liveLanguage;
       if (oldLanguage === newLanguage) return;
-      useGameStore.getState().setPendingAdvance(false);
       // Same board (own difficulty + board-count), other language — never the settings values,
       // which may belong to 1-out/Daily while this store sits idle.
       const { difficulty, boardCount } = current;

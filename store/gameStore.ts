@@ -65,15 +65,11 @@ interface GameState {
   // so a settings hydration that flips the language can't re-save a rehydrated board under the
   // wrong key.
   liveLanguage: Language;
-  // Practice metadata shared with quordleStore (n-out), kept here because this store owns the
-  // practice persistence key.
   // The level (board count) of the last Practice board shown — Daily→Practice returns to it.
+  // Lives here because this store owns the practice persistence key (n-out boards are in
+  // quordleStore).
   lastPracticeLevel: number;
-  // A Practice win is awaiting its auto-advance transition (set on a win, cleared by any advance
-  // or manual switch). Lets startup tell "killed mid-transition" from "reopened an old win".
-  pendingAdvance: boolean;
   setLastPracticeLevel: (n: number) => void;
-  setPendingAdvance: (v: boolean) => void;
   addLetter: (letter: string) => void;
   removeLetter: () => void;
   submitGuess: () => void;
@@ -82,7 +78,6 @@ interface GameState {
   setCurrentGuess: (guess: string) => void;
   setWaveShown: (v: boolean) => void;
   setCelebrationShown: (v: boolean) => void;
-  // Re-rolls the word of the CURRENT difficulty only; the level's other games are untouched.
   newGame: () => void;
   switchDifficulty: (difficulty: Difficulty) => void;
   // Snapshot-aware language switch, mirroring switchDifficulty — called from the
@@ -174,9 +169,7 @@ export const useGameStore = create<GameState>()(
   lastDifficulty: 'easy',
   liveLanguage: useSettingsStore.getState().language,
   lastPracticeLevel: 1,
-  pendingAdvance: false,
   setLastPracticeLevel: (n) => set({ lastPracticeLevel: n }),
-  setPendingAdvance: (v) => set({ pendingAdvance: v }),
 
   addLetter: (letter) => {
     const { currentGuess, gameStatus } = get();
@@ -229,7 +222,6 @@ export const useGameStore = create<GameState>()(
       guesses: newGuesses,
       currentGuess: '',
       gameStatus: won ? 'won' : lost ? 'lost' : 'playing',
-      ...(won ? { pendingAdvance: true } : {}),
     });
 
     if (won || lost) {
@@ -245,7 +237,8 @@ export const useGameStore = create<GameState>()(
   setCelebrationShown: (v) => set({ celebrationShown: v }),
 
   newGame: () => {
-    set({ ...freshGame(get().liveLanguage), toast: null, pendingAdvance: false });
+    // Explicit new game: fresh word AND all saved per-difficulty boards cleared (↺ as always).
+    set({ ...freshGame(get().liveLanguage), toast: null, snapshots: {} });
   },
 
   switchDifficulty: (newDiff) => {
@@ -258,9 +251,9 @@ export const useGameStore = create<GameState>()(
     };
     const snap = snapshots[snapshotKey(language, newDiff)];
     if (snap) {
-      set({ ...snap, snapshots: newSnapshots, lastDifficulty: newDiff, toast: null, pendingAdvance: false });
+      set({ ...snap, snapshots: newSnapshots, lastDifficulty: newDiff, toast: null });
     } else {
-      set({ ...freshGame(language), toast: null, snapshots: newSnapshots, lastDifficulty: newDiff, pendingAdvance: false });
+      set({ ...freshGame(language), toast: null, snapshots: newSnapshots, lastDifficulty: newDiff });
     }
   },
 
@@ -273,9 +266,9 @@ export const useGameStore = create<GameState>()(
     };
     const snap = snapshots[snapshotKey(newLanguage, difficulty)];
     if (snap) {
-      set({ ...snap, snapshots: newSnapshots, liveLanguage: newLanguage, toast: null, pendingAdvance: false });
+      set({ ...snap, snapshots: newSnapshots, liveLanguage: newLanguage, toast: null });
     } else {
-      set({ ...freshGame(newLanguage), toast: null, snapshots: newSnapshots, liveLanguage: newLanguage, pendingAdvance: false });
+      set({ ...freshGame(newLanguage), toast: null, snapshots: newSnapshots, liveLanguage: newLanguage });
     }
   },
     }),
@@ -283,14 +276,14 @@ export const useGameStore = create<GameState>()(
       // 1-out Practice survives restart: the live board and the other difficulties' snapshots.
       // Answers are stored (practice words are random, not seeded), so a restart never re-rolls
       // a word. n-out boards persist in quordleStore under 'wordout-practice-multi'.
-      // v1 (unreleased) also stored a per-language `round` counter; v2 drops it — the v1
-      // live board and snapshots ARE the 1-out level and carry over untouched.
+      // Unreleased history: v1 stored a per-language `round` counter, v2 a `pendingAdvance`
+      // flag; v3 drops both — the live board and snapshots carry over untouched.
       name: 'wordout-practice',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 2,
+      version: 3,
       migrate: (persisted: any, fromVersion: number) => {
-        if (fromVersion < 2 && persisted) {
-          const { round: _round, ...rest } = persisted;
+        if (fromVersion < 3 && persisted) {
+          const { round: _round, pendingAdvance: _pending, ...rest } = persisted;
           return rest;
         }
         return persisted;
@@ -306,7 +299,6 @@ export const useGameStore = create<GameState>()(
         lastDifficulty: s.lastDifficulty,
         liveLanguage: s.liveLanguage,
         lastPracticeLevel: s.lastPracticeLevel,
-        pendingAdvance: s.pendingAdvance,
       }),
     },
   ),
