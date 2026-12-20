@@ -569,11 +569,12 @@ export default function WordleScreen() {
           }, 1450);
         }
       }
-      // Practice auto-advance — WIN only; a loss leaves the player where they are. Same peek as
-      // Daily, then the next step (Easy → Hard → Extreme → next board count; 8-out wraps to
-      // 1-out), switched exactly as a manual press would. The guard drops the advance if the
-      // player switched board/mode/difficulty during the peek.
-      if (!isDaily && activeGameStatus === 'won') {
+      // Practice auto-advance. Whether to advance (win only — a loss leaves the player where they
+      // are) and where to is decided solely by nextPracticeStep via nextPracticeStepFromScreen;
+      // this block only animates and calls it. Same peek as Daily, then the step is switched
+      // exactly as a manual press would. The guard drops the advance if the player switched
+      // board/mode/difficulty during the peek.
+      if (!isDaily) {
         const start = { level: currentPracticeLevel(), diff: useSettingsStore.getState().difficulty };
         const next = nextPracticeStepFromScreen();
         if (next) {

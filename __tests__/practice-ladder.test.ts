@@ -189,13 +189,102 @@ describe('auto-advance after a win (what index.tsx calls)', () => {
     expect(where()).toEqual({ level: 2, diff: 'easy' });
   });
 
-  test('↺ New Game is unchanged: fresh word and every saved difficulty cleared', () => {
-    TOP.game.getState().switchDifficulty('hard');
-    TOP.settings.getState().setDifficulty('hard');
-    expect(Object.keys(TOP.game.getState().snapshots)).toHaveLength(1);
+  test('a loss never triggers a step — at 1-out and at n-out (the gate index.tsx relies on)', () => {
+    finish(TOP, 'lost');
+    expect(TOP.progress.nextPracticeStepFromScreen()).toBeNull();
+    expect(TOP.progress.advancePractice()).toBe(false);
+    expect(where()).toEqual({ level: 1, diff: 'easy' });
+
+    for (const [n, d] of [[2, 'easy'], [3, 'extreme'], [8, 'extreme']] as const) {
+      TOP.progress.goToPracticeBoard(n, d);
+      finish(TOP, 'lost');
+      expect(TOP.progress.nextPracticeStepFromScreen()).toBeNull();
+      expect(TOP.progress.advancePractice()).toBe(false);
+      expect(where()).toEqual({ level: n, diff: d });
+      expect(TOP.quordle.getState().gameStatus).toBe('lost');
+    }
+  });
+
+  test('mid-game there is no step either; a win is the only trigger', () => {
+    expect(TOP.progress.nextPracticeStepFromScreen()).toBeNull();
+    finish(TOP, 'won');
+    expect(TOP.progress.nextPracticeStepFromScreen()).toEqual({ boardCount: 1, difficulty: 'hard' });
+  });
+});
+
+// ── ↺ New Game clears only the game on screen ────────────────────────────────
+
+describe('↺ New Game', () => {
+  beforeEach(reset);
+
+  // Seed saved games: 1-out Easy/Hard/Extreme and 3-out Easy/Hard/Extreme, each with a marker guess.
+  function seedAll(B: Bag) {
+    for (const n of [1, 3]) {
+      for (const d of ['easy', 'hard', 'extreme'] as const) {
+        B.progress.goToPracticeBoard(n, d);
+        if (n === 1) B.game.setState({ currentGuess: `1${d.slice(0, 2).toUpperCase()}` });
+        else B.quordle.setState({ currentGuess: `3${d.slice(0, 2).toUpperCase()}` });
+      }
+    }
+  }
+  const marker1 = (B: Bag, d: string) =>
+    B.game.getState().lastDifficulty === d ? B.game.getState().currentGuess : B.game.getState().snapshots[`en_us-${d}`]?.currentGuess;
+  const marker3 = (B: Bag, d: string) =>
+    B.quordle.getState().boardCount === 3 && B.quordle.getState().difficulty === d
+      ? B.quordle.getState().currentGuess : B.quordle.getState().snapshots[`en_us-${d}-3`]?.currentGuess;
+
+  test('1-out Hard: only that game is replaced; 1-out Easy/Extreme and the n-out games are kept', () => {
+    seedAll(TOP);
+    TOP.progress.goToPracticeBoard(1, 'hard');
+    const oldAnswer = TOP.game.getState().answer;
     TOP.game.getState().newGame();
-    expect(TOP.game.getState().snapshots).toEqual({});
-    expect(TOP.game.getState().gameStatus).toBe('playing');
+
+    expect(TOP.game.getState()).toMatchObject({ lastDifficulty: 'hard', gameStatus: 'playing', currentGuess: '' });
+    expect(TOP.game.getState().answer).not.toBe(oldAnswer);
+    expect(marker1(TOP, 'easy')).toBe('1EA');
+    expect(marker1(TOP, 'extreme')).toBe('1EX');
+    expect(marker3(TOP, 'easy')).toBe('3EA');
+    expect(marker3(TOP, 'hard')).toBe('3HA');
+    expect(marker3(TOP, 'extreme')).toBe('3EX');
+  });
+
+  test('3-out Extreme: all boards replaced together; 3-out Easy/Hard and the 1-out games are kept', () => {
+    seedAll(TOP);
+    TOP.progress.goToPracticeBoard(3, 'extreme');
+    const oldAnswers = TOP.quordle.getState().answers;
+    TOP.quordle.getState().newGame();
+
+    const q = TOP.quordle.getState();
+    expect(q).toMatchObject({ boardCount: 3, difficulty: 'extreme', gameStatus: 'playing', currentGuess: '' });
+    expect(q.answers).toHaveLength(3);
+    expect(q.answers.some((a, i) => a !== oldAnswers[i])).toBe(true);
+    expect(marker3(TOP, 'easy')).toBe('3EA');
+    expect(marker3(TOP, 'hard')).toBe('3HA');
+    for (const d of ['easy', 'hard', 'extreme']) expect(marker1(TOP, d)).toBe(`1${d.slice(0, 2).toUpperCase()}`);
+  });
+
+  test('the new game survives a restart, and so do the games ↺ kept', async () => {
+    for (const k of Object.keys(mockStorage)) delete mockStorage[k];
+    const A = await boot();
+    seedAll(A);
+    A.progress.goToPracticeBoard(1, 'hard');
+    A.game.getState().newGame();
+    const fresh = A.game.getState().answer;
+    A.progress.goToPracticeBoard(3, 'extreme');
+    A.quordle.getState().newGame();
+    const freshBoards = A.quordle.getState().answers;
+    A.progress.goToPracticeBoard(1, 'hard');             // end on 1-out Hard, the game ↺ replaced
+    await flush();
+
+    const B = await boot();
+    expect(B.game.getState()).toMatchObject({ lastDifficulty: 'hard', answer: fresh, currentGuess: '', gameStatus: 'playing' });
+    expect(marker1(B, 'easy')).toBe('1EA');
+    expect(marker1(B, 'extreme')).toBe('1EX');
+    // 3-out Extreme is the idle live n-out board (we left it for 1-out), not a snapshot.
+    expect(B.quordle.getState()).toMatchObject({ boardCount: 3, difficulty: 'extreme', currentGuess: '' });
+    expect(B.quordle.getState().answers).toEqual(freshBoards);
+    expect(marker3(B, 'easy')).toBe('3EA');
+    expect(marker3(B, 'hard')).toBe('3HA');
   });
 });
 

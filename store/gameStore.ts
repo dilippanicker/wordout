@@ -237,8 +237,13 @@ export const useGameStore = create<GameState>()(
   setCelebrationShown: (v) => set({ celebrationShown: v }),
 
   newGame: () => {
-    // Explicit new game: fresh word AND all saved per-difficulty boards cleared (↺ as always).
-    set({ ...freshGame(get().liveLanguage), toast: null, snapshots: {} });
+    // Explicit new game (↺): discards only the game on screen — a fresh word for this language +
+    // difficulty. Saved games for other difficulties are kept (as are all n-out games, which live
+    // in quordleStore).
+    const { liveLanguage, lastDifficulty, snapshots } = get();
+    const kept = { ...snapshots };
+    delete kept[snapshotKey(liveLanguage, lastDifficulty)];
+    set({ ...freshGame(liveLanguage), toast: null, snapshots: kept });
   },
 
   switchDifficulty: (newDiff) => {

@@ -8,6 +8,7 @@ All notable changes to Wordout are documented here.
 - Practice remembers your current board (board count, difficulty and the board itself) when you close the app, for single-board and multi-board Practice alike.
 - Going from Daily back to Practice returns you to the last Practice board you were on.
 ### Changed
+- ↺ New Game in Practice now replaces only the game you're looking at (for multi-board, all its boards together). Your saved games for other difficulties and board counts are kept.
 - Changing difficulty from Settings in multi-board Practice no longer wipes your other boards, and works after a finished game.
 
 ## [1.9.2] — 2026-11-16
