@@ -1,8 +1,14 @@
 # Wordout — Master TODO
-**Updated: 2026-12-20 (session 45)**
-**Current version: v1.10.0 (versionCode 46) — on branch release/1.10.0, AAB built, not yet on any Play track or main**
+**Updated: 2026-12-20 (session 46)**
+**Current version: v1.10.0 (versionCode 46) — on branch release/1.10.0, vc 46 AAB built (`releases/wordout-1.10.0-vc46.aab`), not yet on any Play track or main**
 
 ---
+
+## ✅ Session 46 — 2026-12-20 (Daily/Practice switch on n-out, versionCode 46)
+
+- ✅ **📅/🎮 switch now on 2-out…8-out** — n-out indicator row is `[📅] indicators [🎮]`; `goToDaily()` in `store/practiceProgress.ts`; return via `restoreLastPracticeBoard()`. Commit afd27ce. tsc clean, jest 111/111, new test mutation-checked.
+- ✅ **versionCode 46** (version stays 1.10.0); build-only run 50618458266 green; AAB at `releases/wordout-1.10.0-vc46.aab`.
+- Open: upload the vc 46 AAB to Play **internal** track and device-test the switch (8-out on a small phone first, never seen on screen) plus Practice auto-advance; then merge release/1.10.0 → main and run build-apk.yml publish=true; CLAUDE.md 306 lines vs ~200 (extraction needs user OK).
 
 ## ✅ Session 45 — 2026-12-20 (Practice auto-advance + persistence, v1.10.0 branch build)
 

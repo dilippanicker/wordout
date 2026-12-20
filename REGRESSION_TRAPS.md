@@ -163,3 +163,10 @@ Decisions and why:
 - Run 50595819854 failed once at "Build APK locally": Gradle could not resolve `org.gradle.toolchains.foojay-resolver-convention:0.5.0` (from `@react-native/gradle-plugin/settings.gradle.kts`, Gradle 9.3.1). Re-running the unchanged commit succeeded (50596950232), so treat it as transient; if it recurs, check plugin-repository reachability and the restored Gradle cache.
 - Local `main` was moved back to `origin/main` (`git branch -f`) while the release branch carried the work, so a stray `git push` from `main` can't publish.
 - `releases/wordout-1.10.0.aab` is the branch-built AAB (sha256 `8c10e0d8…`); `releases/wordout-latest.*` are still the 1.9.2 production files.
+
+## Daily/Practice switch on n-out (2026-12-20, v1.10.0 vc 46)
+- The 📅/🎮 row exists only on the 1-out screen; n-out draws the board-indicator row instead. Before this, the only way from n-out back to Daily was cycling ◄/► (or the Settings board-count picker) to 1-out. Auto-advance sends every Practice player into n-out, which made that a real dead end.
+- Fix: `index.tsx` `nOutModeRow` renders `[📅] indicators [🎮]` on the existing 36px `DOTS_H` row (so tile and keyboard sizing is untouched). No labels, since n-out is always Practice. 📅 → `goToDaily()` (`store/practiceProgress.ts`): `gameMode` → 'wordle', `activeWordleMode` → 'daily', nothing cleared; the idle n-out board stays in quordleStore. 🎮 on the 1-out screen → existing `restoreLastPracticeBoard()`. Daily gets no n-out screen of its own.
+- Width: 8 indicators (24px + 6px gaps = 234px) + two 24px icons + 12px padding each side ≈ 306px, fits 320dp (arithmetic, not measured). If a future change widens indicators, recheck 8-out.
+- Test: `practice-ladder.test.ts` "n-out -> Daily -> Practice". Not verified on screen or device when shipped.
+
