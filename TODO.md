@@ -1,6 +1,6 @@
 # Wordout — Master TODO
 **Updated: 2026-12-20 (session 45)**
-**Current version: v1.10.0 (versionCode 45) — on branch release/1.10.0, AAB built, not yet on any Play track or main**
+**Current version: v1.10.0 (versionCode 46) — on branch release/1.10.0, AAB built, not yet on any Play track or main**
 
 ---
 

@@ -313,6 +313,25 @@ describe('Daily <-> Practice', () => {
     expect(TOP.quordle.getState().answers).toEqual(answers);
   });
 
+  test('n-out -> Daily -> Practice: Daily is reachable from n-out, the n-out board and Daily state come back untouched', () => {
+    TOP.progress.goToPracticeBoard(4, 'hard');
+    TOP.quordle.setState({ currentGuess: 'RE' });
+    const answers = TOP.quordle.getState().answers;
+    const dailyBefore = JSON.stringify(TOP.daily.getState().games);
+
+    TOP.progress.goToDaily();
+    expect(TOP.settings.getState().gameMode).toBe('wordle'); // 1-out screen
+    expect(TOP.daily.getState().activeWordleMode).toBe('daily');
+    expect(JSON.stringify(TOP.daily.getState().games)).toBe(dailyBefore);
+    expect(TOP.quordle.getState()).toMatchObject({ boardCount: 4, difficulty: 'hard', currentGuess: 'RE' });
+
+    TOP.progress.restoreLastPracticeBoard();
+    expect(TOP.settings.getState()).toMatchObject({ gameMode: 'quordle', boardCount: 4, difficulty: 'hard' });
+    expect(TOP.quordle.getState()).toMatchObject({ boardCount: 4, difficulty: 'hard', currentGuess: 'RE' });
+    expect(TOP.quordle.getState().answers).toEqual(answers);
+    expect(JSON.stringify(TOP.daily.getState().games)).toBe(dailyBefore);
+  });
+
   test('last Practice board at 1-out returns it at its own difficulty', () => {
     TOP.game.getState().switchDifficulty('hard');
     TOP.settings.getState().setDifficulty('hard');

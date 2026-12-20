@@ -3,6 +3,7 @@
 ## Read first
 - **Nothing is released or on `main`.** All work is on `release/1.10.0` (pushed to origin except the final close commit). Local `main` was reset to `origin/main` (764b14e) so a stray push can't publish. **Pushing to `main` = public web deploy** (Pages + itch.io HTML5).
 - **v1.10.0 (versionCode 45) AAB is built:** build-only run 50596950232 (`publish=false`) succeeded; publish steps (itch.io, GitHub Release, deploy-web) were skipped. AAB saved at `releases/wordout-1.10.0.aab` (gitignored, sha256 8c10e0d8…, verified valid bundle). `releases/wordout-latest.*` are still the 1.9.2 production files. The first run (50595819854) failed once on a Gradle plugin resolution error (foojay-resolver-convention 0.5.0); re-run of the same commit passed, so treated as transient (see REGRESSION_TRAPS.md).
+- **Update (versionCode 46):** Daily/Practice switch added to n-out (goToDaily in practiceProgress.ts); AAB for vc 46 built via build-apk.yml publish=false (see TODO). Not visually verified (browser extension unavailable). Older vc 45 text below.
 - **Exact next step:** upload `releases/wordout-1.10.0.aab` to the Play **internal testing** track by hand and test Practice on a device. The user had NOT yet browser/device-tested Practice auto-advance. After testing: merge `release/1.10.0` to `main`, run `build-apk.yml` with publish=true (default) to publish, then `gh release download` so `releases/` matches (see memory note on artifact refresh), update TODO.
 
 ## What this session did

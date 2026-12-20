@@ -23,7 +23,7 @@ import { useGameStore, GuessResult, LetterResult } from '@/store/gameStore';
 import { useQuordleStore, QuordleGuess } from '@/store/quordleStore';
 import { useSettingsStore, boardCountName, BOARD_COUNTS, BoardCount, maxGuessesForDifficulty, Difficulty } from '@/store/settingsStore';
 import { useDailyStore, getDailyIndex } from '@/store/dailyStore';
-import { advancePractice, currentPracticeLevel, markPracticeEntered, nextPracticeStepFromScreen, restoreLastPracticeBoard } from '@/store/practiceProgress';
+import { advancePractice, currentPracticeLevel, goToDaily, markPracticeEntered, nextPracticeStepFromScreen, restoreLastPracticeBoard } from '@/store/practiceProgress';
 import { DIFFICULTY_CYCLE, accessibleDailyDifficulties, stepDailyDifficulty, isDailyDeadEndStep } from '@/utils/dailyDifficultyCycle';
 import { useStatsStore, emptyBoardStats } from '@/store/statsStore';
 import { scheduleReviewAfterWin } from '@/utils/reviewPrompt';
@@ -876,6 +876,13 @@ export default function WordleScreen() {
         })}
 
         {/* Board progress indicators */}
+        {/* Daily 📅 / Practice 🎮 switch flanking the indicators (same icons as the 1-out row, no labels — n-out is always Practice) */}
+        <View style={styles.nOutModeRow}>
+          <Pressable {...(noFocus as any)} hitSlop={10} onPress={goToDaily} accessibilityLabel="Daily mode">
+            <View style={[styles.modeIconSquare, { borderColor: '#878a8c', opacity: 0.45 }]}>
+              <Ionicons name="calendar-outline" size={13} color="#878a8c" />
+            </View>
+          </Pressable>
         {bc > 1 && (
           <View style={styles.dotRow}>
             {solvedBoards.map((solved, i) => {
@@ -904,6 +911,13 @@ export default function WordleScreen() {
           </View>
         )}
         {bc === 1 && <View style={{ height: DOTS_H }} />}
+          <View
+            style={[styles.modeIconSquare, { borderColor: '#5BA75A', backgroundColor: 'rgba(91,167,90,0.15)' }]}
+            accessibilityLabel="Practice mode (current)"
+          >
+            <Text style={styles.modeIconEmoji}>🎮</Text>
+          </View>
+        </View>
 
         <ScrollView
           ref={scrollRef}
@@ -1350,6 +1364,14 @@ const styles = StyleSheet.create({
     maxWidth: 160,
   },
   // Multi-board progress indicators
+  // n-out: [📅] indicators [🎮] on one 36px row (24px icons + 12px padding; 8 indicators = 234px, fits 320dp)
+  nOutModeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    height: 36,
+    paddingHorizontal: 12,
+  },
   dotRow: {
     flexDirection: 'row',
     alignItems: 'center',

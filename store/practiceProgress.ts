@@ -83,3 +83,11 @@ export function restoreLastPracticeBoard(): void {
   }
   goToPracticeBoard(n, d);
 }
+
+// Practice (any level) → Daily. Daily lives on the 1-out screen, so n-out must hand the screen
+// back to single-board mode. Nothing is saved or cleared: the idle n-out board keeps its state in
+// quordleStore and Daily state is only read, so restoreLastPracticeBoard() returns to it exactly.
+export function goToDaily(): void {
+  useSettingsStore.getState().setGameMode('wordle');
+  useDailyStore.getState().setActiveWordleMode('daily');
+}
