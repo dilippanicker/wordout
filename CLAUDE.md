@@ -211,6 +211,12 @@ Presentational overlay auto-playing a scripted RAISE → CLOUT → FROST demo on
 - Build time: ~45 min; faster with warm Gradle cache
 - Requires `EXPO_TOKEN` secret in repo settings
 
+**Build-only option (`publish` input) — test on the Play internal track before anything goes public:**
+- `build-apk.yml` has a `workflow_dispatch` boolean input `publish` (default `true` = the behaviour above, unchanged). With `publish=false` it still runs tests and builds the APK + AAB, but skips **every** public step: the itch.io APK upload, the GitHub Release, and the `deploy-web` job (GitHub Pages). The APK/AAB stay as workflow artifacts (`wordout-apk`, `wordout-aab`, 14 days).
+- **Flow:** (1) put the commits + version bump (`app.json`, `CHANGELOG.md` `## [x.y.z]`, this file's "Current version") on `release/x.y.z`, **not main**; (2) push the branch and `gh workflow run build-apk.yml --ref release/x.y.z -f publish=false`; (3) download the `wordout-aab` artifact from the run page (Actions → run → Artifacts) and upload it to the Play **internal testing** track by hand; (4) after testing, merge to `main` and run `build-apk.yml` with `publish=true` (the default) to publish.
+- Why it's safe: `deploy-web.yml` triggers only on pushes to `main`, so pushing a release branch deploys nothing; `test.yml` runs on the branch push and is harmless. **Pushing to main is a public web deploy** (Pages + itch.io HTML5) — never push untested features there.
+- The workflow must exist on the branch you run it from (`--ref`), and the `publish` input must be present in that branch's copy of the file.
+
 **Download links:**
 - `https://github.com/dilippanicker/wordout/releases/latest/download/wordout.apk`
 - `https://github.com/dilippanicker/wordout/releases/latest/download/wordout.aab`
@@ -235,7 +241,7 @@ Before every build, follow exactly:
 - Never update `app.json` before user confirms
 - Never trigger build without confirmed version bump
 
-**Current version:** `1.9.2` (versionCode 44)
+**Current version:** `1.10.0` (versionCode 45)
 
 ## Play Store
 - Publisher: Onglipo, package: `com.dilippanicker.wordout`. Play uploads are manual and tracked by the user, not in docs; closed-testing/internal-track history lives in CHANGELOG and TODO.md.

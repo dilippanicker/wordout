@@ -2,7 +2,7 @@
 
 All notable changes to Wordout are documented here.
 
-## [Unreleased]
+## [1.10.0] — 2026-12-20
 ### Added
 - Practice now moves on by itself after a win: Easy → Hard → Extreme → the next board count (Wordout → 2-out → 3-out → 4-out → 6-out → 8-out), and after 8-out Extreme back to Wordout. A loss leaves you where you are; pick the next game yourself.
 - Practice remembers your current board (board count, difficulty and the board itself) when you close the app, for single-board and multi-board Practice alike.
