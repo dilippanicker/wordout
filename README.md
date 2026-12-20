@@ -15,7 +15,7 @@ Also on [itch.io](https://onglipo.itch.io/wordout) — play in browser or downlo
 ## Features
 
 - **Daily Word** — three puzzles per day (🐣 Easy / 💪 Hard / 💀 Extreme), each with a unique word. Win Easy to unlock Hard; win Hard to unlock Extreme. Independent streaks per difficulty.
-- **Practice mode** — unlimited games, any board count, any difficulty
+- **Practice mode** — unlimited games, any board count, any difficulty; a win moves you on to the next difficulty and board count, and your current board is saved when you close the app
 - **Multi-board mode** — solve 2, 3, 4, 6, or 8 words simultaneously; every guess applies to all boards at once
   - 2-out (7 guesses), 3-out (8 guesses), 4-out (9 guesses), 6-out (11 guesses), 8-out (13 guesses)
   - Use **◄ ►** arrows in the header to switch between board counts

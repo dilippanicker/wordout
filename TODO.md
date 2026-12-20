@@ -1,8 +1,18 @@
 # Wordout — Master TODO
-**Updated: 2026-11-18 (session 44, later)**
-**Current version: v1.9.2 (versionCode 44)**
+**Updated: 2026-12-20 (session 45)**
+**Current version: v1.10.0 (versionCode 45) — on branch release/1.10.0, AAB built, not yet on any Play track or main**
 
 ---
+
+## ✅ Session 45 — 2026-12-20 (Practice auto-advance + persistence, v1.10.0 branch build)
+
+- ✅ **Practice auto-advance (win only)** — Easy → Hard → Extreme → next board count → … 8-out wraps to 1-out Easy; a loss does nothing (commits bc9c88f → 368c170; final design cbc7fbe + 368c170, earlier ladder variant deliberately removed).
+- ✅ **Practice persistence** — `wordout-practice` v3 + `wordout-practice-multi` v1; Daily → Practice returns to the last Practice board; ↺ clears only the game on screen.
+- ✅ **Pre-existing bugs fixed** — stores key off own state, Settings no longer wipes n-out snapshots, resync keeps idle boards, current-difficulty switch no-op.
+- ✅ **v1.10.0 (versionCode 45)** bumped on `release/1.10.0`; `build-apk.yml` `publish` input added (build-only route); documented in CLAUDE.md.
+- ✅ **AAB built** — run 50596950232 (publish=false) green; `releases/wordout-1.10.0.aab`. First run 50595819854 failed on a Gradle plugin resolve error, re-run passed (transient).
+- tsc clean, jest 110/110. NOT device/browser verified.
+- Open: upload AAB to Play **internal** track and test; then merge release/1.10.0 → main and run build-apk.yml publish=true (never yet run on the edited workflow); CLAUDE.md 306 lines vs ~200 (proposed extraction needs user OK); older open items from sessions 43–44 unchanged.
 
 ## ✅ Session 44 — 2026-11-16 (n-out wrong-row-count fix, v1.9.2 released)
 
