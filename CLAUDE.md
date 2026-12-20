@@ -54,9 +54,9 @@ Historical bug write-ups and resolved-incident detail referenced below live in [
 - `boardCountName(n)` → `'Wordout'|'2-out'|'3-out'|'4-out'|'6-out'|'8-out'`
 - **Never use `boardCount > 1` to detect multi-board mode** — use `gameMode === 'quordle'`. `boardCount` starts at 4 so `boardCount > 1` is always true for users who never visited multi-board mode.
 
-**`gameStore.ts`** — practice 1-out logic, persisted (`wordout-practice`, version 1):
-- **Practice rounds** — `round: Record<Language, number>` ("Practice #n"); a round = one game per difficulty. `practiceStatuses()` derives finished-state from the live board + `snapshots`; `utils/practiceRound.ts`'s `nextPracticeTarget` picks the first unfinished of Easy→Hard→Extreme, else `'next-round'`. `advancePractice()` (store switch; caller then `setDifficulty()`) / `startNextRound()` (n+1, wipes only that language's snapshots). Auto-advance fires from `dismissEndGame()` in `index.tsx` on a win **or loss** (Daily advances on a win only). Words are random, so the answer is stored in each game record — a restart never re-rolls. Tests: `__tests__/practice-rounds.test.ts`.
-- `lastDifficulty` is the live board's own difficulty; `switchDifficulty`/`switchLanguage`/`submitGuess` key off it and `liveLanguage`, **never `settingsStore.difficulty`/`language`** (drifts; same bug class as quordleStore).
+**`gameStore.ts`** — practice 1-out logic, persisted (`wordout-practice`, **version 2**; the v1→v2 migration drops the unreleased `round` counter, and the v1 live board + snapshots carry over as the 1-out level):
+- **Practice ladder** (n-out levels 1,2,3,4,6,8 — see "Practice ladder" under Key Design Decisions). `lastPracticeLevel` = level of the last Practice board shown (Daily→Practice returns to it); `pendingAdvance` = a Practice win's auto-advance hasn't run yet (set by both game stores on a win, cleared by any switch/advance/↺; lets startup tell "killed mid-transition" from "reopened an old win"). Both live here because this store owns the practice persistence key.
+- `lastDifficulty` is the live board's own difficulty; `switchDifficulty`/`switchLanguage`/`submitGuess` key off it and `liveLanguage`, **never `settingsStore.difficulty`/`language`** (drifts; same bug class as quordleStore). `switchDifficulty(current)` is a no-op. Initial `lastDifficulty` is `'easy'` (no Practice history → 1-out Easy). Words are random, so each game record stores its `answer` — a restart never re-rolls.
 - `waveShown: boolean` — wave-shown flag; reset in `newGame()`
 - `celebrationShown: boolean` — celebration popup shown flag; reset in `newGame()`
 - `clearCurrentGuess()` — not auto-called; user backspaces manually after shake
@@ -67,12 +67,12 @@ Historical bug write-ups and resolved-incident detail referenced below live in [
 **`quordleStore.ts`** — multi-board logic:
 - `waveDoneBoards: boolean[]` — per-board wave flags
 - `celebrationShown: boolean` — end-game popup shown flag; saved/restored in snapshots
-- `snapshots: Record<string, QuordleSnapshot>` — in-memory per-`` `${language}-${difficulty}-${boardCount}` `` state (NOT persisted)
+- `snapshots: Record<string, QuordleSnapshot>` — per-`` `${language}-${difficulty}-${boardCount}` `` state, **persisted** with the rest of this store (`wordout-practice-multi`, version 1 — its own key because it is a separate store). `liveLanguage` is the language of the live board; every switch/snapshot key uses the store's own `difficulty`/`boardCount`/`liveLanguage`, never settings. `switchDifficulty(current)` is a no-op. `resetLevel(n)` discards every game at board-count n (current language) for the 8-out wrap. **Nothing else may wipe `snapshots`** — they ARE the Practice ladder (`settings.tsx` used to; it no longer does)
 - `switchBoardCount(n)` — saves current state to snapshot (incl. celebrationShown), restores n if previously visited
 - `difficulty` — the difficulty the CURRENT board was built for. All three `switch*` methods key snapshots by this and `boardCount` from the store itself, **never `settingsStore.difficulty`**: entering 1-out/Daily calls `setDifficulty()` without touching this store, so settings drift from the idle n-out board. Keying by settings saved a 2-out Easy board (7 rows) under the Extreme key and restored it as Extreme.
 - `switchLanguage(oldLanguage, newLanguage)` — same pattern, called from the module-level `settingsStore.subscribe`, which is the only place both the old and new language are available together (the subscribe fires after settingsStore has already committed the new value)
 - `newGame()` — clears snapshot for current language+difficulty+bc, starts fresh
-- `resyncQuordleToSettings()` — runs when `settingsStore` finishes hydrating (and immediately if already hydrated). The store is in-memory and built at module load, before hydration, so it can otherwise sit at the default 4 boards/Easy row count while settings say e.g. 2-out Extreme (grid draws rows from the store's `maxGuesses`, header emoji from settings). No-op when already in sync.
+- `resyncQuordleToSettings()` — runs when `settingsStore` or this store finishes hydrating (and immediately if already hydrated). Only acts while `gameMode === 'quordle'` (in 1-out/Daily the n-out board is idle and keeps its persisted state). If the live board doesn't match settings it is **saved as a snapshot (never discarded — it may be a restored real game)** and the board settings point at is restored or built fresh. No-op when already in sync.
 
 **`dailyStore.ts`** — persisted (`wordout-daily`, version 2):
 - `DAILY_EPOCH = new Date('2026-01-01').getTime()`
@@ -119,8 +119,17 @@ Header difficulty emoji taps through this list only. NO gate toasts, NO "Win X f
 **Practice mode:**
 - Unlimited games, freely change difficulty — snapshot-based (no lock, no confirm dialog)
 - `gameStore.switchDifficulty(d)` saves current state under current difficulty key, restores snapshot for new difficulty or starts fresh — mirrors quordleStore.switchBoardCount
-- Board state persists on mode switch. ↺ New Game on an unfinished game re-rolls that difficulty's word only (round untouched); on a finished game it jumps to the next unfinished difficulty / round n+1, same target as auto-advance
+- Board state persists on mode switch and across app restarts (1-out and n-out). ↺ New Game on an unfinished game re-rolls only that game's word(s) — it stays unfinished and the level's other games are untouched; on a finished game (win or loss) it jumps to the next target, same as auto-advance
 - Entering single-board practice from elsewhere (quordle board-count cycling, Daily→Practice tab) restores `gameStore.lastDifficulty` — its own last-played difficulty — instead of leaving whatever difficulty happened to be active in the mode you're leaving. All three entry points (`index.tsx`'s `cycleTo`, `settings.tsx`'s `handleBoardCountSelect`, the Daily→Practice tab press) must sync `setDifficulty(useGameStore.getState().lastDifficulty)` — a new entry point that skips this reintroduces the bug.
+
+**Practice ladder** (`store/practiceProgress.ts` orchestration, `utils/practiceRound.ts` pure logic, tests `__tests__/practice-ladder.test.ts`):
+- A level is an n-out board count in `BOARD_COUNTS` order 1,2,3,4,6,8 (no 5-/7-out, so "next level" is the next entry, not n+1). Each level has three games: Easy, Hard, Extreme. "Finished" = won or lost. Progress is per language (snapshots are language-keyed).
+- **Next target** (`nextPracticeTarget`): first unfinished difficulty at the current level (Easy→Hard→Extreme order, not "the one after the current"); else the first unfinished game on a later level, **skipping fully finished levels**; else a **fresh 8-out at Easy** (the only level that regenerates — new words, all three unfinished; `quordleStore.resetLevel(8)`).
+- **Auto-advance on a WIN only** (`dismissEndGame()` in `index.tsx`: Daily's peek, then `advancePractice()`). A loss never moves the player — automatically or on startup; the lost board stays and counts as finished. Manual difficulty/board-count switching is always available, win or lose; ↺ on a finished game jumps to the next target.
+- **Startup**: `resumePracticeOnStartup()` (run once all four persisted stores hydrate, via `whenPracticeHydrated`) advances only if `pendingAdvance` is set and the live Practice board is a win. A loss, or an old win reopened after a manual switch, doesn't move.
+- **Daily→Practice** calls `restoreLastPracticeBoard()` — last Practice level + difficulty + board state (no history → 1-out Easy). Every manual entry point must call `markPracticeEntered(n)` (`cycleTo`, Settings `handleBoardCountSelect`) so `lastPracticeLevel` stays right. Practice→Daily only flips `activeWordleMode`; Daily state is never touched. `goToPracticeBoard` flips that flag to Practice only for 1-out.
+- Label: `<boardCountName(n)> · Easy 🐣✓💪✗💀` (✓ won, ✗ lost, bare = unfinished) — Ribbon pill for 1-out, a row above the board dots for n-out (`LEVEL_LABEL_H`). Single-board reads "Wordout", not "1-out", per the mode-name rule.
+- Settings → Difficulty in n-out goes through `quordleStore.switchDifficulty` (snapshot-based, confirm only while in progress), same as the header toggle.
 
 **Never clear rule:**
 - Games never auto-cleared without explicit user action (↺ New Game)

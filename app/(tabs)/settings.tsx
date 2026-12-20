@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSettingsStore, Language, BOARD_COUNTS, BoardCount, Difficulty, maxGuessesForDifficulty } from '@/store/settingsStore';
 import { useQuordleStore } from '@/store/quordleStore';
 import { useGameStore } from '@/store/gameStore';
+import { markPracticeEntered } from '@/store/practiceProgress';
 import { isGameInProgress, confirmAbandon } from '@/utils/abandon';
 import { HelpModal } from '@/components/HelpModal';
 
@@ -73,6 +74,7 @@ export default function SettingsScreen() {
       const nextDifficulty = useQuordleStore.getState().switchBoardCount(n);
       setDifficulty(nextDifficulty);
     }
+    markPracticeEntered(n);
   }
 
   function handleDifficultyChange(d: Difficulty) {
@@ -83,23 +85,19 @@ export default function SettingsScreen() {
       useGameStore.getState().switchDifficulty(d);
       setDifficulty(d);
       return;
-    } else if (gameMode === 'quordle') {
-      // Quordle: lock when game is complete
-      const { gameStatus } = useQuordleStore.getState();
-      if (gameStatus !== 'playing') { showDiffLockToast(); return; }
     }
 
-    // Quordle: reset board after difficulty change
-    const applyAndReset = () => {
+    // Quordle: snapshot-aware switch, same as the header toggle — always available (win or
+    // lose); confirm only while a game is in progress. Never wipes snapshots: they hold the
+    // persisted Practice ladder.
+    const apply = () => {
+      useQuordleStore.getState().switchDifficulty(d);
       setDifficulty(d);
-      useQuordleStore.setState({ snapshots: {} });
-      useQuordleStore.getState().newGame();
     };
-
     if (isGameInProgress()) {
-      confirmAbandon(applyAndReset);
+      confirmAbandon(apply);
     } else {
-      applyAndReset();
+      apply();
     }
   }
 

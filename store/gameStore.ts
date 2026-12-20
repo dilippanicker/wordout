@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { nextPracticeTarget, PRACTICE_DIFFICULTIES, PracticeStatus } from '../utils/practiceRound';
 import { useSettingsStore, Language, Difficulty, maxGuessesForDifficulty } from './settingsStore';
 import { useStatsStore } from './statsStore';
 import answerListEnUs from '../assets/wordlists/answers_en_us.json';
@@ -66,9 +65,15 @@ interface GameState {
   // so a settings hydration that flips the language can't re-save a rehydrated board under the
   // wrong key.
   liveLanguage: Language;
-  // Practice round number per language ("Practice #n"). A round = one game per difficulty;
-  // it advances only when all three are finished (or via startNextRound).
-  round: Record<Language, number>;
+  // Practice metadata shared with quordleStore (n-out), kept here because this store owns the
+  // practice persistence key.
+  // The level (board count) of the last Practice board shown — Daily→Practice returns to it.
+  lastPracticeLevel: number;
+  // A Practice win is awaiting its auto-advance transition (set on a win, cleared by any advance
+  // or manual switch). Lets startup tell "killed mid-transition" from "reopened an old win".
+  pendingAdvance: boolean;
+  setLastPracticeLevel: (n: number) => void;
+  setPendingAdvance: (v: boolean) => void;
   addLetter: (letter: string) => void;
   removeLetter: () => void;
   submitGuess: () => void;
@@ -77,14 +82,8 @@ interface GameState {
   setCurrentGuess: (guess: string) => void;
   setWaveShown: (v: boolean) => void;
   setCelebrationShown: (v: boolean) => void;
-  // Re-rolls the word of the CURRENT difficulty only; the round's other games are untouched.
+  // Re-rolls the word of the CURRENT difficulty only; the level's other games are untouched.
   newGame: () => void;
-  // Finished-state per difficulty in the current round (undefined = not opened yet).
-  practiceStatuses: () => Record<Difficulty, PracticeStatus>;
-  // Moves to the next unfinished difficulty in the round, or starts round n+1 at Easy when
-  // all three are finished. Returns the difficulty now live — caller must setDifficulty() it.
-  advancePractice: () => Difficulty;
-  startNextRound: () => void;
   switchDifficulty: (difficulty: Difficulty) => void;
   // Snapshot-aware language switch, mirroring switchDifficulty — called from the
   // settingsStore subscribe below, which has both the old and new language in hand.
@@ -172,9 +171,12 @@ export const useGameStore = create<GameState>()(
   waveShown: false,
   celebrationShown: false,
   snapshots: {},
-  lastDifficulty: useSettingsStore.getState().difficulty,
+  lastDifficulty: 'easy',
   liveLanguage: useSettingsStore.getState().language,
-  round: { en_us: 1, en_gb: 1 },
+  lastPracticeLevel: 1,
+  pendingAdvance: false,
+  setLastPracticeLevel: (n) => set({ lastPracticeLevel: n }),
+  setPendingAdvance: (v) => set({ pendingAdvance: v }),
 
   addLetter: (letter) => {
     const { currentGuess, gameStatus } = get();
@@ -227,6 +229,7 @@ export const useGameStore = create<GameState>()(
       guesses: newGuesses,
       currentGuess: '',
       gameStatus: won ? 'won' : lost ? 'lost' : 'playing',
+      ...(won ? { pendingAdvance: true } : {}),
     });
 
     if (won || lost) {
@@ -242,42 +245,7 @@ export const useGameStore = create<GameState>()(
   setCelebrationShown: (v) => set({ celebrationShown: v }),
 
   newGame: () => {
-    set({ ...freshGame(get().liveLanguage), toast: null });
-  },
-
-  practiceStatuses: () => {
-    const { snapshots, liveLanguage, lastDifficulty, gameStatus } = get();
-    const out = {} as Record<Difficulty, PracticeStatus>;
-    for (const d of PRACTICE_DIFFICULTIES) {
-      out[d] = d === lastDifficulty
-        ? gameStatus
-        : snapshots[snapshotKey(liveLanguage, d)]?.gameStatus;
-    }
-    return out;
-  },
-
-  advancePractice: () => {
-    const target = nextPracticeTarget(get().practiceStatuses());
-    if (target === 'next-round') {
-      get().startNextRound();
-      return 'easy';
-    }
-    get().switchDifficulty(target);
-    return target;
-  },
-
-  startNextRound: () => {
-    const { liveLanguage, round, snapshots } = get();
-    const prefix = `${liveLanguage}-`;
-    const kept: Record<string, PracticeSnapshot> = {};
-    for (const k of Object.keys(snapshots)) if (!k.startsWith(prefix)) kept[k] = snapshots[k];
-    set({
-      ...freshGame(liveLanguage),
-      toast: null,
-      snapshots: kept,
-      lastDifficulty: 'easy',
-      round: { ...round, [liveLanguage]: round[liveLanguage] + 1 },
-    });
+    set({ ...freshGame(get().liveLanguage), toast: null, pendingAdvance: false });
   },
 
   switchDifficulty: (newDiff) => {
@@ -290,9 +258,9 @@ export const useGameStore = create<GameState>()(
     };
     const snap = snapshots[snapshotKey(language, newDiff)];
     if (snap) {
-      set({ ...snap, snapshots: newSnapshots, lastDifficulty: newDiff, toast: null });
+      set({ ...snap, snapshots: newSnapshots, lastDifficulty: newDiff, toast: null, pendingAdvance: false });
     } else {
-      set({ ...freshGame(language), toast: null, snapshots: newSnapshots, lastDifficulty: newDiff });
+      set({ ...freshGame(language), toast: null, snapshots: newSnapshots, lastDifficulty: newDiff, pendingAdvance: false });
     }
   },
 
@@ -305,19 +273,28 @@ export const useGameStore = create<GameState>()(
     };
     const snap = snapshots[snapshotKey(newLanguage, difficulty)];
     if (snap) {
-      set({ ...snap, snapshots: newSnapshots, liveLanguage: newLanguage, toast: null });
+      set({ ...snap, snapshots: newSnapshots, liveLanguage: newLanguage, toast: null, pendingAdvance: false });
     } else {
-      set({ ...freshGame(newLanguage), toast: null, snapshots: newSnapshots, liveLanguage: newLanguage });
+      set({ ...freshGame(newLanguage), toast: null, snapshots: newSnapshots, liveLanguage: newLanguage, pendingAdvance: false });
     }
   },
     }),
     {
-      // Practice rounds survive restart: the live board, the other difficulties' snapshots and
-      // the round number. Answers are stored (practice words are random, not seeded), so a
-      // restart never re-rolls a word. Nothing to migrate — practice was never persisted before.
+      // 1-out Practice survives restart: the live board and the other difficulties' snapshots.
+      // Answers are stored (practice words are random, not seeded), so a restart never re-rolls
+      // a word. n-out boards persist in quordleStore under 'wordout-practice-multi'.
+      // v1 (unreleased) also stored a per-language `round` counter; v2 drops it — the v1
+      // live board and snapshots ARE the 1-out level and carry over untouched.
       name: 'wordout-practice',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 1,
+      version: 2,
+      migrate: (persisted: any, fromVersion: number) => {
+        if (fromVersion < 2 && persisted) {
+          const { round: _round, ...rest } = persisted;
+          return rest;
+        }
+        return persisted;
+      },
       partialize: (s) => ({
         answer: s.answer,
         guesses: s.guesses,
@@ -328,7 +305,8 @@ export const useGameStore = create<GameState>()(
         snapshots: s.snapshots,
         lastDifficulty: s.lastDifficulty,
         liveLanguage: s.liveLanguage,
-        round: s.round,
+        lastPracticeLevel: s.lastPracticeLevel,
+        pendingAdvance: s.pendingAdvance,
       }),
     },
   ),
