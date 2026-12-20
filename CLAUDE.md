@@ -54,7 +54,9 @@ Historical bug write-ups and resolved-incident detail referenced below live in [
 - `boardCountName(n)` → `'Wordout'|'2-out'|'3-out'|'4-out'|'6-out'|'8-out'`
 - **Never use `boardCount > 1` to detect multi-board mode** — use `gameMode === 'quordle'`. `boardCount` starts at 4 so `boardCount > 1` is always true for users who never visited multi-board mode.
 
-**`gameStore.ts`** — practice 1-out logic:
+**`gameStore.ts`** — practice 1-out logic, persisted (`wordout-practice`, version 1):
+- **Practice rounds** — `round: Record<Language, number>` ("Practice #n"); a round = one game per difficulty. `practiceStatuses()` derives finished-state from the live board + `snapshots`; `utils/practiceRound.ts`'s `nextPracticeTarget` picks the first unfinished of Easy→Hard→Extreme, else `'next-round'`. `advancePractice()` (store switch; caller then `setDifficulty()`) / `startNextRound()` (n+1, wipes only that language's snapshots). Auto-advance fires from `dismissEndGame()` in `index.tsx` on a win **or loss** (Daily advances on a win only). Words are random, so the answer is stored in each game record — a restart never re-rolls. Tests: `__tests__/practice-rounds.test.ts`.
+- `lastDifficulty` is the live board's own difficulty; `switchDifficulty`/`switchLanguage`/`submitGuess` key off it and `liveLanguage`, **never `settingsStore.difficulty`/`language`** (drifts; same bug class as quordleStore).
 - `waveShown: boolean` — wave-shown flag; reset in `newGame()`
 - `celebrationShown: boolean` — celebration popup shown flag; reset in `newGame()`
 - `clearCurrentGuess()` — not auto-called; user backspaces manually after shake
@@ -117,7 +119,7 @@ Header difficulty emoji taps through this list only. NO gate toasts, NO "Win X f
 **Practice mode:**
 - Unlimited games, freely change difficulty — snapshot-based (no lock, no confirm dialog)
 - `gameStore.switchDifficulty(d)` saves current state under current difficulty key, restores snapshot for new difficulty or starts fresh — mirrors quordleStore.switchBoardCount
-- Board state persists on mode switch — only ↺ New Game clears (also clears snapshots)
+- Board state persists on mode switch. ↺ New Game on an unfinished game re-rolls that difficulty's word only (round untouched); on a finished game it jumps to the next unfinished difficulty / round n+1, same target as auto-advance
 - Entering single-board practice from elsewhere (quordle board-count cycling, Daily→Practice tab) restores `gameStore.lastDifficulty` — its own last-played difficulty — instead of leaving whatever difficulty happened to be active in the mode you're leaving. All three entry points (`index.tsx`'s `cycleTo`, `settings.tsx`'s `handleBoardCountSelect`, the Daily→Practice tab press) must sync `setDifficulty(useGameStore.getState().lastDifficulty)` — a new entry point that skips this reintroduces the bug.
 
 **Never clear rule:**

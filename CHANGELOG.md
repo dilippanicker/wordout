@@ -2,6 +2,13 @@
 
 All notable changes to Wordout are documented here.
 
+## [Unreleased]
+### Added
+- Practice now runs in numbered rounds ("Practice #n"): one game each on Easy, Hard and Extreme. Finishing a game (win or loss) moves you to the next unfinished difficulty, and to round n+1 once all three are done. The ribbon shows which difficulties you've finished.
+- Practice progress now survives closing the app, including a half-finished board.
+### Changed
+- ↺ New Game in Practice re-rolls only the current difficulty's word; on a finished game it jumps to the next unfinished one.
+
 ## [1.9.2] — 2026-11-16
 ### Fixed
 - Going back to an n-out board (2-out, 3-out, etc.) after visiting 1-out or the daily game could show the wrong number of rows for the difficulty, for example 7 rows on Extreme instead of 5. Each board now keeps its own difficulty.
