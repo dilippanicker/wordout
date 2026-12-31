@@ -17,13 +17,14 @@ import { BoardIndicator } from '@/components/BoardIndicator';
 import { Keyboard, kbdHeight } from '@/components/Keyboard';
 import { HelpModal } from '@/components/HelpModal';
 import { BottomStrip } from '@/components/BottomStrip';
+import { PracticeResetMenu } from '@/components/PracticeResetMenu';
 import { StatsModal } from '@/components/StatsModal';
 import { TutorialOverlay } from '@/components/TutorialOverlay';
 import { useGameStore, GuessResult, LetterResult } from '@/store/gameStore';
 import { useQuordleStore, QuordleGuess } from '@/store/quordleStore';
 import { useSettingsStore, boardCountName, BOARD_COUNTS, BoardCount, maxGuessesForDifficulty, Difficulty } from '@/store/settingsStore';
 import { useDailyStore, getDailyIndex } from '@/store/dailyStore';
-import { advancePractice, currentPracticeLevel, goToDaily, nextPracticeStepFromScreen, practiceNewGame, restoreLastPracticeBoard, routeOnStartup, selectBoardCount } from '@/store/practiceProgress';
+import { advancePractice, currentPracticeLevel, goToDaily, nextPracticeStepFromScreen, practiceNewGame, practiceResetOptions, restoreLastPracticeBoard, routeOnStartup, selectBoardCount } from '@/store/practiceProgress';
 import { DIFFICULTY_CYCLE, accessibleDailyDifficulties, stepDailyDifficulty, isDailyDeadEndStep } from '@/utils/dailyDifficultyCycle';
 import { useStatsStore, emptyBoardStats } from '@/store/statsStore';
 import { scheduleReviewAfterWin } from '@/utils/reviewPrompt';
@@ -290,6 +291,9 @@ export default function WordleScreen() {
 
   // UI state
   const [showHelp, setShowHelp] = useState(false);
+  const [showResetMenu, setShowResetMenu] = useState(false);
+  // Practice only: Daily gets no long-press handler, so ↺ behaves there as before.
+  const openResetMenu = isDaily ? undefined : () => setShowResetMenu(true);
   const [copyConfirmed, setCopyConfirmed] = useState(false);
   const [activeBoard, setActiveBoard] = useState(0);
   const [statsModalVisible, setStatsModalVisible] = useState(false);
@@ -848,7 +852,7 @@ export default function WordleScreen() {
         {renderHeader({
           language, setLanguage, difficulty, setDifficulty, darkTheme, setDarkTheme,
           colors, setShowHelp, title: boardCountName(boardCount),
-          onNewGame: handleNewGame, onCyclePrev: cyclePrev, onCycleNext: cycleNext,
+          onNewGame: handleNewGame, onNewGameLongPress: openResetMenu, onCyclePrev: cyclePrev, onCycleNext: cycleNext,
           onSettings: () => router.navigate('/(tabs)/settings' as never),
           onDifficultyToggle: handleDifficultyToggle,
           diffPeekStyle: peekAnimStyle,
@@ -971,12 +975,18 @@ export default function WordleScreen() {
           onOpenStats={() => setStatsModalVisible(true)}
           onOpenHelp={() => setShowHelp(true)}
           onNewGame={handleNewGame}
+        onNewGameLongPress={openResetMenu}
           textColor={colors.text as string}
           backgroundColor={colors.card as string}
           borderColor={colors.border as string}
           gameStats={gameStats}
         />
 
+        <PracticeResetMenu
+          visible={showResetMenu}
+          options={showResetMenu ? practiceResetOptions(handleNewGame) : []}
+          onClose={() => setShowResetMenu(false)}
+        />
         <HelpModal visible={showHelp} onClose={() => setShowHelp(false)} difficulty={difficulty} onWatchTutorial={handleWatchTutorial} />
         <StatsModal visible={statsModalVisible} onClose={() => setStatsModalVisible(false)} onWatchTutorial={handleWatchTutorial} />
         {endGameOverlay}
@@ -1004,7 +1014,7 @@ export default function WordleScreen() {
         difficulty: isDaily ? activeDailyDiff : difficulty,
         setDifficulty, darkTheme, setDarkTheme,
         colors, setShowHelp, title: 'Wordout',
-        onNewGame: handleNewGame, onCyclePrev: cyclePrev, onCycleNext: cycleNext,
+        onNewGame: handleNewGame, onNewGameLongPress: openResetMenu, onCyclePrev: cyclePrev, onCycleNext: cycleNext,
         onSettings: () => router.navigate('/(tabs)/settings' as never),
         onDifficultyToggle: handleDifficultyToggle,
         diffPeekStyle: peekAnimStyle,
@@ -1123,12 +1133,18 @@ export default function WordleScreen() {
         onOpenStats={() => setStatsModalVisible(true)}
         onOpenHelp={() => setShowHelp(true)}
         onNewGame={handleNewGame}
+        onNewGameLongPress={openResetMenu}
         textColor={colors.text as string}
         backgroundColor={colors.card as string}
         borderColor={colors.border as string}
         gameStats={gameStats}
       />
 
+      <PracticeResetMenu
+        visible={showResetMenu}
+        options={showResetMenu ? practiceResetOptions(handleNewGame) : []}
+        onClose={() => setShowResetMenu(false)}
+      />
       <HelpModal visible={showHelp} onClose={() => setShowHelp(false)} difficulty={isDaily ? activeDailyDiff : difficulty} onWatchTutorial={handleWatchTutorial} />
       <StatsModal visible={statsModalVisible} onClose={() => setStatsModalVisible(false)} onWatchTutorial={handleWatchTutorial} />
       {endGameOverlay}
@@ -1150,6 +1166,7 @@ interface HeaderProps {
   setShowHelp: (v: boolean) => void;
   title: string;
   onNewGame: () => void;
+  onNewGameLongPress?: () => void;
   onCyclePrev: () => void;
   onCycleNext: () => void;
   onSettings: () => void;
@@ -1163,7 +1180,7 @@ const DIFFICULTY_EMOJI: Record<string, string> = { easy: '🐣', hard: '💪', e
 
 function renderHeader({
   language, setLanguage, difficulty, setDifficulty, darkTheme, setDarkTheme,
-  colors, setShowHelp, title, onNewGame, onCyclePrev, onCycleNext, onSettings, onDifficultyToggle,
+  colors, setShowHelp, title, onNewGame, onNewGameLongPress, onCyclePrev, onCycleNext, onSettings, onDifficultyToggle,
   diffPeekStyle, diffPeekEmoji,
 }: HeaderProps) {
   return (
@@ -1222,6 +1239,7 @@ function renderHeader({
           hitSlop={12}
           accessibilityLabel="New game"
           onPress={onNewGame}
+          onLongPress={onNewGameLongPress}
         >
           <Ionicons name="refresh-outline" size={21} color="#878a8c" />
         </Pressable>

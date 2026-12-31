@@ -20,6 +20,14 @@ export const MULTI_BOARD_RULES = [
 export const RIBBON_DESCRIPTION =
   'The Ribbon shows your current mode, difficulty, board indicators, and contextual status (such as the next word countdown when today\'s game is complete).';
 
+export const PRACTICE_RULES = [
+  'A win moves you on: **Easy → Hard → Extreme → more boards.** A loss stays put.',
+  '📅 / 🎮 switch between Daily and Practice at any board count.',
+  'The app opens on today\'s unfinished Daily, otherwise where you left off.',
+  '**↺** starts a new game. When all three difficulties at a board count are done, it restarts that board count. **Long-press ↺** for more reset options.',
+  'Practice games are saved.',
+];
+
 export const BOARD_IND_TEXTS = [
   'Board you are currently playing',
   'No correct letters yet',
@@ -37,7 +45,7 @@ export const TOP_ICON_TEXTS = [
   'Dark theme',
   'Light theme',
   'Cycle through board counts (Wordout, 2-out, 3-out, 4-out, 6-out, 8-out)',
-  'New game — abandon the current game and start fresh',
+  'New game — abandon the current game and start fresh (long-press in Practice for reset options)',
   'Settings',
   'This help screen',
 ];

@@ -7,7 +7,8 @@
  * The game store switches BEFORE setDifficulty (the old board is saved under its own key), same
  * rule as the header toggle.
  */
-import { useSettingsStore, Difficulty, BoardCount } from './settingsStore';
+import { useSettingsStore, Difficulty, BoardCount, boardCountName } from './settingsStore';
+import { confirmRestartPractice } from '../utils/abandon';
 import { useGameStore } from './gameStore';
 import { useQuordleStore } from './quordleStore';
 import { useDailyStore } from './dailyStore';
@@ -141,9 +142,25 @@ export function practiceNewGame(): void {
     store.newGame();
     return;
   }
+  restartPracticeLevel(n);
+}
+
+// Clears Easy, Hard and Extreme at board count n (current language) and lands on Easy.
+export function restartPracticeLevel(n: number): void {
   if (n === 1) useGameStore.getState().resetPracticeGames();
   else useQuordleStore.getState().resetPracticeGames(n);
   useSettingsStore.getState().setDifficulty('easy');
+}
+
+// The long-press ↺ menu, in display order. `newGame` is the screen's single-tap handler.
+export function practiceResetOptions(newGame: () => void): { label: string; run: () => void }[] {
+  const n = currentPracticeLevel();
+  return [
+    { label: 'New game', run: newGame },
+    { label: `Restart ${boardCountName(n)}`, run: () => restartPracticeLevel(n) },
+    { label: 'Restart all Practice', run: () => confirmRestartPractice(restartPractice) },
+    { label: 'Cancel', run: () => {} },
+  ];
 }
 
 // Settings → Restart Practice: every Practice game of the current language, then 1-out Easy.

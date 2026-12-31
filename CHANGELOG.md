@@ -13,6 +13,8 @@ All notable changes to Wordout are documented here.
 - Going from multi-board back to Wordout (◄ ► or Settings) now always opens Wordout Practice with your saved game, not Daily.
 - ↺ New Game in Practice now replaces only the game you're looking at (for multi-board, all its boards together). Once Easy, Hard and Extreme are all finished for a board count, ↺ clears all three and starts again at Easy.
 - New in Settings: Restart Practice clears all your Practice games for the current language. Daily games and stats are kept.
+- Long-press ↺ in Practice to restart the current board count or all Practice.
+- How to Play now explains Practice mode.
 - Changing difficulty from Settings in multi-board Practice no longer wipes your other boards, and works after a finished game.
 
 ## [1.9.2] — 2026-11-16

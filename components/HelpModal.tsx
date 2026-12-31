@@ -6,7 +6,7 @@ import {
   SINGLE_BOARD_RULES, COLOR_KEY, COLOR_BLIND_NOTE, MULTI_BOARD_RULES,
   RIBBON_DESCRIPTION, BOARD_IND_TEXTS, TOP_ICON_TEXTS, RIBBON_ICON_TEXTS,
   FOOTER_ICON_TEXTS, FEEDBACK_PROMPT, FEEDBACK_LINK_TEXT, OPEN_SOURCE_PROMPT,
-  OPEN_SOURCE_LINK_TEXT, MADE_BY, WATCH_TUTORIAL_LABEL, DAILY_PROGRESSION,
+  OPEN_SOURCE_LINK_TEXT, MADE_BY, WATCH_TUTORIAL_LABEL, DAILY_PROGRESSION, PRACTICE_RULES,
 } from '@/constants/helpContent';
 
 import { Difficulty, useSettingsStore } from '@/store/settingsStore';
@@ -189,6 +189,17 @@ export function HelpModal({ visible, onClose, difficulty, onWatchTutorial }: Hel
             <View style={[styles.divider, { backgroundColor: colors.border }]} />
             <Text style={styles.sectionLabel}>DAILY MODE</Text>
             <Text style={[styles.rule, { color: colors.text }]}>{DAILY_PROGRESSION}</Text>
+
+            {/* ── PRACTICE MODE ───────────────────────────────────── */}
+            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+            <Text style={styles.sectionLabel}>PRACTICE MODE</Text>
+            {PRACTICE_RULES.map((rule, i) => (
+              <Text key={i} style={[styles.rule, { color: colors.text }]}>
+                {rule.split('**').map((part, j) =>
+                  j % 2 === 1 ? <Text key={j} style={styles.bold}>{part}</Text> : part,
+                )}
+              </Text>
+            ))}
 
             {/* ── MULTI-BOARD MODE ────────────────────────────────── */}
             <View style={[styles.divider, { backgroundColor: colors.border }]} />

@@ -6,7 +6,7 @@
 
 ## ✅ Session 47 — 2026-12-31 (1-out Practice unreachable from n-out, versionCode 47)
 
-- ✅ **Any n-out → 1-out move lands on 1-out Practice** (◄/►, Settings); startup opens Daily while one is unfinished, else reopens where the player left off. ↺ on a fully finished board count resets all three; Settings → Restart Practice. tsc clean, jest 118/118, checked on web.
+- ✅ **Any n-out → 1-out move lands on 1-out Practice** (◄/►, Settings); startup opens Daily while one is unfinished, else reopens where the player left off. ↺ on a fully finished board count resets all three; Settings → Restart Practice. vc 48: long-press ↺ menu, Practice section in Help. tsc clean, jest 118/118, checked on web.
 - Open: upload `releases/wordout-1.10.0-47.aab` to Play **internal** track and device-test; then merge to main + publish=true.
 
 ## ✅ Session 46 — 2026-12-20 (Daily/Practice switch on n-out, versionCode 46)

@@ -398,6 +398,72 @@ describe('Restart Practice', () => {
   });
 });
 
+describe('long-press ↺ menu', () => {
+  beforeEach(reset);
+
+  const singleTap = jest.fn(() => TOP.progress.practiceNewGame()); // what the screen's ↺ calls
+  const option = (label: string) => TOP.progress.practiceResetOptions(singleTap).find(o => o.label === label)!;
+  const all = () => JSON.stringify([TOP.settings, TOP.game, TOP.quordle, TOP.daily].map(s => s.getState()));
+
+  function seed(n: number) {
+    for (const d of DIFFS) {
+      TOP.progress.goToPracticeBoard(n, d);
+      if (n === 1) TOP.game.setState({ currentGuess: 'RE' });
+      else TOP.quordle.setState({ currentGuess: 'RE' });
+    }
+  }
+
+  test.each<[number, string]>([[1, 'Restart Wordout'], [3, 'Restart 3-out']])('%i-out: the four options', (n, restart) => {
+    TOP.progress.goToPracticeBoard(n, 'easy');
+    expect(TOP.progress.practiceResetOptions(singleTap).map(o => o.label))
+      .toEqual(['New game', restart, 'Restart all Practice', 'Cancel']);
+  });
+
+  test.each([1, 3])('%i-out: New game is the single tap, replacing only the game on screen', (n) => {
+    seed(n);
+    singleTap.mockClear();
+    option('New game').run();
+    expect(singleTap).toHaveBeenCalledTimes(1);
+    expect(visit(n, 'extreme')).toEqual(FRESH);
+    expect(visit(n, 'easy').currentGuess).toBe('RE');
+  });
+
+  test.each<[number, string]>([[1, 'Restart Wordout'], [3, 'Restart 3-out']])('%i-out: Restart clears unfinished games at that count only, lands on Easy', (n, label) => {
+    const other = n === 1 ? 3 : 1;
+    seed(other);
+    seed(n);
+    option(label).run();
+    expect(where()).toEqual({ level: n, diff: 'easy' });
+    for (const d of DIFFS) expect(visit(n, d)).toEqual(FRESH);
+    for (const d of DIFFS) expect(visit(other, d).currentGuess).toBe('RE');
+  });
+
+  test('Restart all Practice asks first: cancelling keeps everything, confirming restarts', () => {
+    seed(3);
+    const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const before = all();
+    option('Restart all Practice').run();
+    const [, message, buttons] = spy.mock.calls[0];
+    expect(message).toBe('Clear all Practice games, 1-out to 8-out?');
+    buttons!.find(b => b.style === 'cancel')!.onPress?.();
+    expect(all()).toBe(before);
+
+    buttons!.find(b => b.style === 'destructive')!.onPress!();
+    expect(where()).toEqual({ level: 1, diff: 'easy' });
+    for (const d of DIFFS) expect(visit(3, d)).toEqual(FRESH);
+    spy.mockRestore();
+  });
+
+  test('Cancel changes nothing', () => {
+    seed(3);
+    const before = all();
+    singleTap.mockClear();
+    option('Cancel').run();
+    expect(all()).toBe(before);
+    expect(singleTap).not.toHaveBeenCalled();
+  });
+});
+
 // ── Daily <-> Practice ───────────────────────────────────────────────────────
 
 describe('Daily <-> Practice', () => {

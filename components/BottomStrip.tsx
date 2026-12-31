@@ -34,6 +34,7 @@ interface Props {
   onOpenStats: () => void;
   onOpenHelp: () => void;
   onNewGame: () => void;
+  onNewGameLongPress?: () => void;
   textColor: string;
   backgroundColor: string;
   borderColor: string;
@@ -44,7 +45,7 @@ export function BottomStrip({
   gameStatus, isQuordle, isDaily,
   currentGuessNum, maxGuesses, boardCount, solvedCount, difficulty,
   activeBoardIndex, activeBoardSolved, activeBoardSolvedGuess,
-  onOpenStats, onOpenHelp, onNewGame,
+  onOpenStats, onOpenHelp, onNewGame, onNewGameLongPress,
   textColor, backgroundColor, borderColor,
   gameStats,
 }: Props) {
@@ -103,7 +104,7 @@ export function BottomStrip({
         </Pressable>
         <View style={styles.flex1} />
         {!isDaily && (
-          <Pressable onPress={onNewGame} hitSlop={6} style={styles.newGameBtn}>
+          <Pressable onPress={onNewGame} onLongPress={onNewGameLongPress} hitSlop={6} style={styles.newGameBtn}>
             <Text style={styles.newGameBtnText}>↺ New Game</Text>
           </Pressable>
         )}
