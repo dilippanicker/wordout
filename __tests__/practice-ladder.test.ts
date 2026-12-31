@@ -413,10 +413,23 @@ describe('long-press ↺ menu', () => {
     }
   }
 
-  test.each<[number, string]>([[1, 'Restart Wordout'], [3, 'Restart 3-out']])('%i-out: the four options', (n, restart) => {
+  const RESTART = 'Restart Easy, Hard, Extreme';
+
+  // One submitted guess on the live board: the game is now in progress.
+  function guess(n: number) {
+    const store = n === 1 ? TOP.game : TOP.quordle;
+    const taken = n === 1 ? [TOP.game.getState().answer] : TOP.quordle.getState().answers;
+    const currentGuess = ANSWERS.find(w => !taken.includes(w))!;
+    if (n === 1) TOP.game.setState({ currentGuess });
+    else TOP.quordle.setState({ currentGuess });
+    store.getState().submitGuess();
+    expect(store.getState().guesses).toHaveLength(1);
+  }
+
+  test.each([1, 3])('%i-out: the four options', (n) => {
     TOP.progress.goToPracticeBoard(n, 'easy');
     expect(TOP.progress.practiceResetOptions(singleTap).map(o => o.label))
-      .toEqual(['New game', restart, 'Restart all Practice', 'Cancel']);
+      .toEqual(['New game', RESTART, 'Restart all Practice', 'Cancel']);
   });
 
   test.each([1, 3])('%i-out: New game is the single tap, replacing only the game on screen', (n) => {
@@ -428,14 +441,39 @@ describe('long-press ↺ menu', () => {
     expect(visit(n, 'easy').currentGuess).toBe('RE');
   });
 
-  test.each<[number, string]>([[1, 'Restart Wordout'], [3, 'Restart 3-out']])('%i-out: Restart clears unfinished games at that count only, lands on Easy', (n, label) => {
+  test.each([1, 3])('%i-out: Restart with nothing in progress acts at once, on that count only', (n) => {
     const other = n === 1 ? 3 : 1;
     seed(other);
-    seed(n);
-    option(label).run();
+    TOP.progress.goToPracticeBoard(other, 'easy');
+    guess(other);                                            // in progress elsewhere does not count
+    seed(n);                                                 // typed letters only: not in progress
+    const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    option(RESTART).run();
+    expect(spy).not.toHaveBeenCalled();
     expect(where()).toEqual({ level: n, diff: 'easy' });
     for (const d of DIFFS) expect(visit(n, d)).toEqual(FRESH);
-    for (const d of DIFFS) expect(visit(other, d).currentGuess).toBe('RE');
+    expect(visit(other, 'easy').guesses).toBe(1);
+    spy.mockRestore();
+  });
+
+  // The game in progress is Easy, which is not the one on screen (Extreme).
+  test.each([1, 3])('%i-out: Restart with a game in progress asks first', (n) => {
+    seed(n);
+    TOP.progress.goToPracticeBoard(n, 'easy');
+    guess(n);
+    TOP.progress.goToPracticeBoard(n, 'extreme');
+    const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const before = all();
+    option(RESTART).run();
+    expect(spy).toHaveBeenCalledTimes(1);
+    const buttons = spy.mock.calls[0][2]!;
+    buttons.find(b => b.style === 'cancel')!.onPress?.();
+    expect(all()).toBe(before);
+
+    buttons.find(b => b.style === 'destructive')!.onPress!();
+    expect(where()).toEqual({ level: n, diff: 'easy' });
+    for (const d of DIFFS) expect(visit(n, d)).toEqual(FRESH);
+    spy.mockRestore();
   });
 
   test('Restart all Practice asks first: cancelling keeps everything, confirming restarts', () => {

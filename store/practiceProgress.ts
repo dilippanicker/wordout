@@ -7,8 +7,8 @@
  * The game store switches BEFORE setDifficulty (the old board is saved under its own key), same
  * rule as the header toggle.
  */
-import { useSettingsStore, Difficulty, BoardCount, boardCountName } from './settingsStore';
-import { confirmRestartPractice } from '../utils/abandon';
+import { useSettingsStore, Difficulty, BoardCount } from './settingsStore';
+import { confirmAbandon, confirmRestartPractice } from '../utils/abandon';
 import { useGameStore } from './gameStore';
 import { useQuordleStore } from './quordleStore';
 import { useDailyStore } from './dailyStore';
@@ -115,22 +115,27 @@ export function routeOnStartup(): void {
   if (settings.gameMode === 'quordle') useDailyStore.getState().setActiveWordleMode('practice');
 }
 
-// True when Easy, Hard and Extreme at level n have all been won or lost (current language).
-export function isPracticeLevelFinished(n: number): boolean {
-  return (['easy', 'hard', 'extreme'] as const).every((d) => {
-    let status: string | undefined;
+// The saved Easy, Hard and Extreme games at level n (current language); undefined = never played.
+function levelGames(n: number) {
+  return (['easy', 'hard', 'extreme'] as const).map((d) => {
+    // The live board is read directly: its snapshot, if any, is a stale copy.
     if (n === 1) {
       const g = useGameStore.getState();
-      // The live board is read directly: its snapshot, if any, is a stale copy.
-      status = g.lastDifficulty === d ? g.gameStatus : g.snapshots[`${g.liveLanguage}-${d}`]?.gameStatus;
-    } else {
-      const q = useQuordleStore.getState();
-      status = q.boardCount === n && q.difficulty === d
-        ? q.gameStatus
-        : q.snapshots[`${q.liveLanguage}-${d}-${n}`]?.gameStatus;
+      return g.lastDifficulty === d ? g : g.snapshots[`${g.liveLanguage}-${d}`];
     }
-    return status === 'won' || status === 'lost';
+    const q = useQuordleStore.getState();
+    return q.boardCount === n && q.difficulty === d ? q : q.snapshots[`${q.liveLanguage}-${d}-${n}`];
   });
+}
+
+// True when Easy, Hard and Extreme at level n have all been won or lost.
+export function isPracticeLevelFinished(n: number): boolean {
+  return levelGames(n).every((g) => g?.gameStatus === 'won' || g?.gameStatus === 'lost');
+}
+
+// Same rule as isGameInProgress (a submitted guess, not yet finished), for any of the three.
+function isPracticeLevelInProgress(n: number): boolean {
+  return levelGames(n).some((g) => g?.gameStatus === 'playing' && g.guesses.length > 0);
 }
 
 // ↺ in Practice. A fully finished board count starts over at Easy; otherwise only the game on
@@ -157,7 +162,14 @@ export function practiceResetOptions(newGame: () => void): { label: string; run:
   const n = currentPracticeLevel();
   return [
     { label: 'New game', run: newGame },
-    { label: `Restart ${boardCountName(n)}`, run: () => restartPracticeLevel(n) },
+    {
+      label: 'Restart Easy, Hard, Extreme',
+      run: () => {
+        const restart = () => restartPracticeLevel(n);
+        if (isPracticeLevelInProgress(n)) confirmAbandon(restart);
+        else restart();
+      },
+    },
     { label: 'Restart all Practice', run: () => confirmRestartPractice(restartPractice) },
     { label: 'Cancel', run: () => {} },
   ];
