@@ -427,46 +427,98 @@ describe('n-out -> 1-out always lands on 1-out Practice', () => {
 describe('startup routing', () => {
   beforeEach(() => { for (const k of Object.keys(mockStorage)) delete mockStorage[k]; });
 
-  test('restart in 1-out Practice after visiting n-out restores 1-out Practice, though Daily is unplayed', async () => {
-    const A = await boot();
-    A.progress.routeOnStartup();                             // first launch
-    A.progress.goToPracticeBoard(1, 'hard');
-    A.game.setState({ currentGuess: 'RE' });
-    const answer = A.game.getState().answer;
-    A.progress.selectBoardCount(2);
-    A.progress.selectBoardCount(1);
-    await flush();
+  const utcDay = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
 
-    const B = await boot();
-    B.progress.routeOnStartup();
-    expect(B.daily.getState().games.easy.status).toBe('available');
-    expect(B.daily.getState().activeWordleMode).toBe('practice');
-    expect(B.settings.getState()).toMatchObject({ gameMode: 'wordle', boardCount: 1, difficulty: 'hard' });
-    expect(B.game.getState()).toMatchObject({ answer, currentGuess: 'RE' });
-  });
+  // Puts Daily in a given state for the day `offset` days from today (UTC).
+  function setDaily(B: Bag, offset: number, results: Partial<Record<'easy' | 'hard' | 'extreme', 'won' | 'lost'>>) {
+    const games = { ...B.daily.getState().games };
+    for (const [d, r] of Object.entries(results) as ['easy' | 'hard' | 'extreme', 'won' | 'lost'][]) {
+      games[d] = { ...games[d], status: 'completed', solved: r === 'won', guesses: [{ word: 'CIGAR', results: [] }] };
+    }
+    B.daily.setState({ games, lastPlayedDate: utcDay(offset) });
+  }
+  const allWon = { easy: 'won', hard: 'won', extreme: 'won' } as const;
 
-  test('restart in n-out never leaves a Daily flag behind', async () => {
+  // Launch once, then leave the app on a Practice board at level n with a marker typed.
+  async function closedInPractice(n: number) {
     const A = await boot();
     A.progress.routeOnStartup();
-    A.progress.selectBoardCount(2);
+    A.progress.goToPracticeBoard(n, 'hard');
+    if (n === 1) A.game.setState({ currentGuess: 'RE' });
+    else A.quordle.setState({ currentGuess: 'RE' });
+    return A;
+  }
+  async function relaunch() {
+    await flush();
+    const B = await boot();
+    B.progress.routeOnStartup();
+    return B;
+  }
+  function expectDaily(B: Bag, diff: string) {
+    expect(B.settings.getState()).toMatchObject({ gameMode: 'wordle', boardCount: 1 });
+    expect(B.daily.getState()).toMatchObject({ activeWordleMode: 'daily', activeDailyDifficulty: diff });
+  }
+  function expectPractice(B: Bag, n: number) {
+    expect(where(B)).toEqual({ level: n, diff: 'hard' });
+    expect(B.daily.getState().activeWordleMode).toBe('practice');
+    expect((n === 1 ? B.game : B.quordle).getState().currentGuess).toBe('RE');
+  }
+
+  test('first launch opens Daily Easy', async () => {
+    const A = await boot();
+    A.progress.routeOnStartup();
+    expectDaily(A, 'easy');
+    expect(A.settings.getState().firstLaunchDate).not.toBe('');
+  });
+
+  test.each([1, 2])('practising yesterday (%i-out) + new day -> Daily', async (n) => {
+    const A = await closedInPractice(n);
+    setDaily(A, -1, allWon);
+    expectDaily(await relaunch(), 'easy');
+  });
+
+  test.each([1, 2])('closed in Practice (%i-out) with today\'s Daily shown but unplayed -> Daily', async (n) => {
+    const A = await closedInPractice(n);
+    A.progress.goToDaily();
+    A.daily.getState().startOrResumeDailyGame('easy');       // what showing the board does
+    A.progress.restoreLastPracticeBoard();
+    const B = await relaunch();
+    expectDaily(B, 'easy');
+    B.progress.restoreLastPracticeBoard();                   // 🎮 still returns to the board left
+    expectPractice(B, n);
+  });
+
+  test('Easy won, Hard unlocked and unplayed -> Daily Hard', async () => {
+    const A = await closedInPractice(2);
+    setDaily(A, 0, { easy: 'won' });
+    expectDaily(await relaunch(), 'hard');
+  });
+
+  test.each([1, 2])('Daily done today + closed in Practice (%i-out) -> Practice with its saved game', async (n) => {
+    const A = await closedInPractice(n);
+    setDaily(A, 0, allWon);
+    expectPractice(await relaunch(), n);
+  });
+
+  test('Daily Easy lost (nothing else unlocked) + closed in Practice -> Practice', async () => {
+    const A = await closedInPractice(1);
+    setDaily(A, 0, { easy: 'lost' });
+    expectPractice(await relaunch(), 1);
+  });
+
+  test('a Daily with guesses in it is not unplayed: reopen where the player left off', async () => {
+    const A = await closedInPractice(1);
+    A.daily.getState().startOrResumeDailyGame('easy');
+    const games = A.daily.getState().games;
+    A.daily.setState({ games: { ...games, easy: { ...games.easy, guesses: [{ word: 'CIGAR', results: [] }] } } });
+    expectPractice(await relaunch(), 1);
+  });
+
+  test('Daily done + in n-out never leaves a Daily flag behind', async () => {
+    const A = await closedInPractice(2);
     A.daily.getState().setActiveWordleMode('daily');         // state saved by an earlier build
-    await flush();
-
-    const B = await boot();
-    B.progress.routeOnStartup();
-    expect(B.settings.getState()).toMatchObject({ gameMode: 'quordle', boardCount: 2 });
-    expect(B.daily.getState().activeWordleMode).toBe('practice');
-  });
-
-  test('first launch and a player last on Daily still open the unplayed Daily', async () => {
-    const A = await boot();
-    A.progress.routeOnStartup();
-    expect(A.daily.getState().activeWordleMode).toBe('daily');
-    await flush();
-
-    const B = await boot();
-    B.progress.routeOnStartup();
-    expect(B.daily.getState()).toMatchObject({ activeWordleMode: 'daily', activeDailyDifficulty: 'easy' });
+    setDaily(A, 0, allWon);
+    expectPractice(await relaunch(), 2);
   });
 });
 

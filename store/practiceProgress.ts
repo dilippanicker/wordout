@@ -12,6 +12,7 @@ import { useGameStore } from './gameStore';
 import { useQuordleStore } from './quordleStore';
 import { useDailyStore } from './dailyStore';
 import { nextPracticeStep, PracticeStep } from '../utils/practiceRound';
+import { accessibleDailyDifficulties } from '../utils/dailyDifficultyCycle';
 
 // The practice level on screen: n-out when in multi-board mode, else 1-out.
 export function currentPracticeLevel(): number {
@@ -91,30 +92,26 @@ export function restoreLastPracticeBoard(): void {
   openPracticeLevel(useGameStore.getState().lastPracticeLevel);
 }
 
-// App launch, after the stores have hydrated. A player who was in Practice stays there. Everyone
-// else (first launch, or last on Daily) is funnelled to the next unplayed Daily difficulty.
+// App launch, after the stores have hydrated. Today's Daily comes first while an unlocked
+// difficulty is still unplayed; otherwise the player reopens where they left off.
 export function routeOnStartup(): void {
   const settings = useSettingsStore.getState();
-  // First launch is read before it is stamped: the stored flag defaults to 'practice'.
-  const firstLaunch = !settings.firstLaunchDate;
-  if (firstLaunch) settings.setFirstLaunchDate(new Date().toISOString());
+  if (!settings.firstLaunchDate) settings.setFirstLaunchDate(new Date().toISOString());
 
-  useDailyStore.getState().checkAndReset();
-  const { games, activeWordleMode, setActiveWordleMode, setActiveDailyDifficulty } = useDailyStore.getState();
-  if (settings.gameMode === 'quordle' || (!firstLaunch && activeWordleMode === 'practice')) {
-    setActiveWordleMode('practice');
+  useDailyStore.getState().checkAndReset(); // same UTC day boundary as the rest of Daily
+  const { games } = useDailyStore.getState();
+  // Unlocked: Easy, then each difficulty after a win. Unplayed: no guess yet — merely showing a
+  // Daily board already marks it 'playing'.
+  const unplayed = accessibleDailyDifficulties(games).find(
+    (d) => games[d].status !== 'completed' && games[d].guesses.length === 0,
+  );
+  if (unplayed) {
+    goToDaily(); // also hands the screen back from n-out
+    useDailyStore.getState().setActiveDailyDifficulty(unplayed);
     return;
   }
-
-  let next: Difficulty | null = null;
-  if (games.easy.status === 'available') next = 'easy';
-  else if (games.easy.status === 'completed' && games.easy.solved && games.hard.status === 'available') next = 'hard';
-  else if (games.hard.status === 'completed' && games.hard.solved && games.extreme.status === 'available') next = 'extreme';
-  // Else: restore last played (activeWordleMode + activeDailyDifficulty as persisted)
-  if (next) {
-    setActiveWordleMode('daily');
-    setActiveDailyDifficulty(next);
-  }
+  // Left off where the stored state says. n-out is always Practice, so clear a stale 'daily'.
+  if (settings.gameMode === 'quordle') useDailyStore.getState().setActiveWordleMode('practice');
 }
 
 // Practice (any level) → Daily. Daily lives on the 1-out screen, so n-out must hand the screen
