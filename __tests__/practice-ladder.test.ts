@@ -367,6 +367,109 @@ describe('Daily <-> Practice', () => {
   });
 });
 
+// ── Moving from n-out to 1-out ───────────────────────────────────────────────
+
+// selectBoardCount is what ◄/► (cycleTo) and the Settings board-count picker both call.
+describe('n-out -> 1-out always lands on 1-out Practice', () => {
+  beforeEach(() => { reset(); useSettingsStore.getState().setFirstLaunchDate('2026-01-01T00:00:00.000Z'); });
+
+  function saved1Out() {
+    TOP.progress.goToPracticeBoard(1, 'hard');
+    TOP.game.setState({ currentGuess: 'RE' });
+    return TOP.game.getState().answer;
+  }
+  function expect1OutPractice(B: Bag, answer: string) {
+    expect(B.settings.getState()).toMatchObject({ gameMode: 'wordle', boardCount: 1, difficulty: 'hard' });
+    expect(B.daily.getState().activeWordleMode).toBe('practice');
+    expect(B.game.getState()).toMatchObject({ answer, currentGuess: 'RE', lastDifficulty: 'hard' });
+  }
+
+  test('2-out -> ◄ / Settings "Wordout" -> 1-out Practice, even with a stale Daily flag', () => {
+    const answer = saved1Out();
+    TOP.progress.selectBoardCount(2);
+    expect(TOP.daily.getState().activeWordleMode).toBe('practice');
+    TOP.daily.getState().setActiveWordleMode('daily');       // state saved by an earlier build
+    TOP.progress.selectBoardCount(1);
+    expect1OutPractice(TOP, answer);
+  });
+
+  test('Daily -> 🎮 -> 2-out -> ◄ -> 1-out Practice with its saved game', () => {
+    const answer = saved1Out();
+    TOP.progress.selectBoardCount(2);
+    TOP.progress.goToDaily();
+    TOP.settings.getState().setDifficulty('easy');           // daily drifts settings
+    TOP.progress.restoreLastPracticeBoard();                 // 🎮 -> 2-out
+    expect(where()).toEqual({ level: 2, diff: 'easy' });
+    expect(TOP.daily.getState().activeWordleMode).toBe('practice');
+    TOP.progress.selectBoardCount(1);
+    expect1OutPractice(TOP, answer);
+  });
+
+  test('📅 from any board -> Daily, level 1, Daily games untouched', () => {
+    const before = JSON.stringify(TOP.daily.getState().games);
+    for (const n of PRACTICE_LEVELS) {
+      TOP.progress.selectBoardCount(n);
+      TOP.progress.goToDaily();
+      expect(TOP.settings.getState()).toMatchObject({ gameMode: 'wordle', boardCount: 1 });
+      expect(TOP.progress.currentPracticeLevel()).toBe(1);
+      expect(TOP.daily.getState().activeWordleMode).toBe('daily');
+      expect(JSON.stringify(TOP.daily.getState().games)).toBe(before);
+    }
+  });
+
+  test('picking 1 board while already on 1-out Daily stays on Daily', () => {
+    TOP.progress.goToDaily();
+    TOP.progress.selectBoardCount(1);
+    expect(TOP.daily.getState().activeWordleMode).toBe('daily');
+  });
+});
+
+describe('startup routing', () => {
+  beforeEach(() => { for (const k of Object.keys(mockStorage)) delete mockStorage[k]; });
+
+  test('restart in 1-out Practice after visiting n-out restores 1-out Practice, though Daily is unplayed', async () => {
+    const A = await boot();
+    A.progress.routeOnStartup();                             // first launch
+    A.progress.goToPracticeBoard(1, 'hard');
+    A.game.setState({ currentGuess: 'RE' });
+    const answer = A.game.getState().answer;
+    A.progress.selectBoardCount(2);
+    A.progress.selectBoardCount(1);
+    await flush();
+
+    const B = await boot();
+    B.progress.routeOnStartup();
+    expect(B.daily.getState().games.easy.status).toBe('available');
+    expect(B.daily.getState().activeWordleMode).toBe('practice');
+    expect(B.settings.getState()).toMatchObject({ gameMode: 'wordle', boardCount: 1, difficulty: 'hard' });
+    expect(B.game.getState()).toMatchObject({ answer, currentGuess: 'RE' });
+  });
+
+  test('restart in n-out never leaves a Daily flag behind', async () => {
+    const A = await boot();
+    A.progress.routeOnStartup();
+    A.progress.selectBoardCount(2);
+    A.daily.getState().setActiveWordleMode('daily');         // state saved by an earlier build
+    await flush();
+
+    const B = await boot();
+    B.progress.routeOnStartup();
+    expect(B.settings.getState()).toMatchObject({ gameMode: 'quordle', boardCount: 2 });
+    expect(B.daily.getState().activeWordleMode).toBe('practice');
+  });
+
+  test('first launch and a player last on Daily still open the unplayed Daily', async () => {
+    const A = await boot();
+    A.progress.routeOnStartup();
+    expect(A.daily.getState().activeWordleMode).toBe('daily');
+    await flush();
+
+    const B = await boot();
+    B.progress.routeOnStartup();
+    expect(B.daily.getState()).toMatchObject({ activeWordleMode: 'daily', activeDailyDifficulty: 'easy' });
+  });
+});
+
 // ── Restart: persistence + migration ─────────────────────────────────────────
 
 describe('restart', () => {

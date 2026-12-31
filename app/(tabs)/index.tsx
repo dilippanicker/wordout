@@ -23,7 +23,7 @@ import { useGameStore, GuessResult, LetterResult } from '@/store/gameStore';
 import { useQuordleStore, QuordleGuess } from '@/store/quordleStore';
 import { useSettingsStore, boardCountName, BOARD_COUNTS, BoardCount, maxGuessesForDifficulty, Difficulty } from '@/store/settingsStore';
 import { useDailyStore, getDailyIndex } from '@/store/dailyStore';
-import { advancePractice, currentPracticeLevel, goToDaily, markPracticeEntered, nextPracticeStepFromScreen, restoreLastPracticeBoard } from '@/store/practiceProgress';
+import { advancePractice, currentPracticeLevel, goToDaily, nextPracticeStepFromScreen, restoreLastPracticeBoard, routeOnStartup, selectBoardCount } from '@/store/practiceProgress';
 import { DIFFICULTY_CYCLE, accessibleDailyDifficulties, stepDailyDifficulty, isDailyDeadEndStep } from '@/utils/dailyDifficultyCycle';
 import { useStatsStore, emptyBoardStats } from '@/store/statsStore';
 import { scheduleReviewAfterWin } from '@/utils/reviewPrompt';
@@ -212,8 +212,8 @@ export default function WordleScreen() {
     difficulty, setDifficulty,
     darkTheme, setDarkTheme,
     colorBlindMode,
-    gameMode, setGameMode,
-    boardCount, setBoardCount,
+    gameMode,
+    boardCount,
   } = useSettingsStore();
   const { colors } = useTheme();
   const router = useRouter();
@@ -327,29 +327,25 @@ export default function WordleScreen() {
     return () => sub.remove();
   }, []);
 
-  // Startup: reset for new day, then funnel to the next unplayed daily difficulty
+  // Startup routing (new day, Daily funnel) must see saved state, so it waits for hydration.
   useEffect(() => {
-    useDailyStore.getState().checkAndReset();
-    const { games } = useDailyStore.getState();
-    if (games.easy.status === 'available') {
-      useDailyStore.getState().setActiveWordleMode('daily');
-      useDailyStore.getState().setActiveDailyDifficulty('easy');
-    } else if (games.easy.status === 'completed' && games.easy.solved && games.hard.status === 'available') {
-      useDailyStore.getState().setActiveWordleMode('daily');
-      useDailyStore.getState().setActiveDailyDifficulty('hard');
-    } else if (games.hard.status === 'completed' && games.hard.solved && games.extreme.status === 'available') {
-      useDailyStore.getState().setActiveWordleMode('daily');
-      useDailyStore.getState().setActiveDailyDifficulty('extreme');
-    }
-    // Else: restore last played (activeWordleMode + activeDailyDifficulty as persisted)
+    let done = false;
+    const run = () => {
+      if (done || !useSettingsStore.persist.hasHydrated() || !useDailyStore.persist.hasHydrated()) return;
+      done = true;
+      routeOnStartup();
+    };
+    const unsubs = [
+      useSettingsStore.persist.onFinishHydration(run),
+      useDailyStore.persist.onFinishHydration(run),
+    ];
+    run();
+    return () => unsubs.forEach((u) => u());
   }, []);
 
   // First-launch tutorial: fires once unless the user opted out via "Don't show again"
   useEffect(() => {
     if (!useSettingsStore.getState().tutorialSeen) setShowTutorial(true);
-    if (!useSettingsStore.getState().firstLaunchDate) {
-      useSettingsStore.getState().setFirstLaunchDate(new Date().toISOString());
-    }
   }, []);
 
   function handleWatchTutorial() {
@@ -409,27 +405,16 @@ export default function WordleScreen() {
 
   // Mode cycling
   function cycleTo(n: BoardCount) {
-    const doIt = () => {
-      setBoardCount(n);
-      if (n === 1) {
-        setGameMode('wordle');
-        setDifficulty(useGameStore.getState().lastDifficulty);
-      } else {
-        setGameMode('quordle');
-        const nextDifficulty = useQuordleStore.getState().switchBoardCount(n);
-        setDifficulty(nextDifficulty);
-      }
-      markPracticeEntered(n);
-    };
+    const doIt = () => selectBoardCount(n);
     if (isGameInProgress()) confirmAbandon(doIt);
     else doIt();
   }
   function cyclePrev() {
-    const idx = BOARD_COUNTS.indexOf(boardCount);
+    const idx = BOARD_COUNTS.indexOf(currentPracticeLevel() as BoardCount);
     cycleTo(BOARD_COUNTS[(idx - 1 + BOARD_COUNTS.length) % BOARD_COUNTS.length]);
   }
   function cycleNext() {
-    const idx = BOARD_COUNTS.indexOf(boardCount);
+    const idx = BOARD_COUNTS.indexOf(currentPracticeLevel() as BoardCount);
     cycleTo(BOARD_COUNTS[(idx + 1) % BOARD_COUNTS.length]);
   }
 

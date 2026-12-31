@@ -1,8 +1,13 @@
 # Wordout — Master TODO
-**Updated: 2026-12-20 (session 46)**
-**Current version: v1.10.0 (versionCode 46) — on branch release/1.10.0, vc 46 AAB built (`releases/wordout-1.10.0-vc46.aab`), not yet on any Play track or main**
+**Updated: 2026-12-31 (session 47)**
+**Current version: v1.10.0 (versionCode 47) — on branch release/1.10.0, not yet on main**
 
 ---
+
+## ✅ Session 47 — 2026-12-31 (1-out Practice unreachable from n-out, versionCode 47)
+
+- ✅ **Any n-out → 1-out move lands on 1-out Practice** (◄/►, Settings); startup stays in Practice if that is where the player was. tsc clean, jest 118/118, checked on web.
+- Open: upload `releases/wordout-1.10.0-47.aab` to Play **internal** track and device-test; then merge to main + publish=true.
 
 ## ✅ Session 46 — 2026-12-20 (Daily/Practice switch on n-out, versionCode 46)
 

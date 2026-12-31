@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSettingsStore, Language, BOARD_COUNTS, BoardCount, Difficulty, maxGuessesForDifficulty } from '@/store/settingsStore';
 import { useQuordleStore } from '@/store/quordleStore';
 import { useGameStore } from '@/store/gameStore';
-import { markPracticeEntered } from '@/store/practiceProgress';
+import { selectBoardCount } from '@/store/practiceProgress';
 import { isGameInProgress, confirmAbandon } from '@/utils/abandon';
 import { HelpModal } from '@/components/HelpModal';
 
@@ -20,8 +20,8 @@ export default function SettingsScreen() {
     darkTheme, setDarkTheme,
     colorBlindMode, setColorBlindMode,
     enterOnRight, setEnterOnRight,
-    gameMode, setGameMode,
-    boardCount, setBoardCount,
+    gameMode,
+    boardCount,
   } = useSettingsStore();
   const [showHelp, setShowHelp] = useState(false);
   const [diffLockToast, setDiffLockToast] = useState<string | null>(null);
@@ -64,17 +64,7 @@ export default function SettingsScreen() {
   }
 
   function handleBoardCountSelect(n: BoardCount) {
-    if (n === 1) {
-      setBoardCount(n);
-      setGameMode('wordle');
-      setDifficulty(useGameStore.getState().lastDifficulty);
-    } else {
-      setBoardCount(n);
-      setGameMode('quordle');
-      const nextDifficulty = useQuordleStore.getState().switchBoardCount(n);
-      setDifficulty(nextDifficulty);
-    }
-    markPracticeEntered(n);
+    selectBoardCount(n);
   }
 
   function handleDifficultyChange(d: Difficulty) {

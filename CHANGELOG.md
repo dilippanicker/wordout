@@ -9,6 +9,8 @@ All notable changes to Wordout are documented here.
 - Going from Daily back to Practice returns you to the last Practice board you were on.
 ### Changed
 - The Daily 📅 / Practice 🎮 switch is now on every board count (2-out and up), either side of the board indicators, so you can get back to Daily from multi-board Practice.
+- If you were in Practice when you closed the app, it now reopens in Practice; tap 📅 for today's Daily.
+- Going from multi-board back to Wordout (◄ ► or Settings) now always opens Wordout Practice with your saved game, not Daily.
 - ↺ New Game in Practice now replaces only the game you're looking at (for multi-board, all its boards together). Your saved games for other difficulties and board counts are kept.
 - Changing difficulty from Settings in multi-board Practice no longer wipes your other boards, and works after a finished game.
 
