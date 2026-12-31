@@ -36,3 +36,15 @@ export function confirmAbandon(onConfirm: () => void): void {
     ],
   );
 }
+
+export function confirmRestartPractice(onConfirm: () => void): void {
+  const message = 'Clear all Practice games, 1-out to 8-out?';
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && window.confirm(message)) onConfirm();
+    return;
+  }
+  Alert.alert('Restart Practice', message, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Restart', style: 'destructive', onPress: onConfirm },
+  ]);
+}

@@ -23,7 +23,7 @@ import { useGameStore, GuessResult, LetterResult } from '@/store/gameStore';
 import { useQuordleStore, QuordleGuess } from '@/store/quordleStore';
 import { useSettingsStore, boardCountName, BOARD_COUNTS, BoardCount, maxGuessesForDifficulty, Difficulty } from '@/store/settingsStore';
 import { useDailyStore, getDailyIndex } from '@/store/dailyStore';
-import { advancePractice, currentPracticeLevel, goToDaily, nextPracticeStepFromScreen, restoreLastPracticeBoard, routeOnStartup, selectBoardCount } from '@/store/practiceProgress';
+import { advancePractice, currentPracticeLevel, goToDaily, nextPracticeStepFromScreen, practiceNewGame, restoreLastPracticeBoard, routeOnStartup, selectBoardCount } from '@/store/practiceProgress';
 import { DIFFICULTY_CYCLE, accessibleDailyDifficulties, stepDailyDifficulty, isDailyDeadEndStep } from '@/utils/dailyDifficultyCycle';
 import { useStatsStore, emptyBoardStats } from '@/store/statsStore';
 import { scheduleReviewAfterWin } from '@/utils/reviewPrompt';
@@ -331,13 +331,14 @@ export default function WordleScreen() {
   useEffect(() => {
     let done = false;
     const run = () => {
-      if (done || !useSettingsStore.persist.hasHydrated() || !useDailyStore.persist.hasHydrated()) return;
+      if (done || ![useSettingsStore, useDailyStore, useGameStore].every((s) => s.persist.hasHydrated())) return;
       done = true;
       routeOnStartup();
     };
     const unsubs = [
       useSettingsStore.persist.onFinishHydration(run),
       useDailyStore.persist.onFinishHydration(run),
+      useGameStore.persist.onFinishHydration(run),
     ];
     run();
     return () => unsubs.forEach((u) => u());
@@ -511,13 +512,7 @@ export default function WordleScreen() {
       }
       return;
     }
-    const doIt = () => {
-      if (isQuordle) {
-        useQuordleStore.getState().newGame();
-      } else {
-        wordleStore.newGame();
-      }
-    };
+    const doIt = practiceNewGame;
     if (isGameInProgress()) confirmAbandon(doIt);
     else doIt();
   }

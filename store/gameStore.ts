@@ -79,6 +79,8 @@ interface GameState {
   setWaveShown: (v: boolean) => void;
   setCelebrationShown: (v: boolean) => void;
   newGame: () => void;
+  // Clears every difficulty's 1-out game for the live language and leaves a fresh Easy board.
+  resetPracticeGames: () => void;
   switchDifficulty: (difficulty: Difficulty) => void;
   // Snapshot-aware language switch, mirroring switchDifficulty — called from the
   // settingsStore subscribe below, which has both the old and new language in hand.
@@ -244,6 +246,14 @@ export const useGameStore = create<GameState>()(
     const kept = { ...snapshots };
     delete kept[snapshotKey(liveLanguage, lastDifficulty)];
     set({ ...freshGame(liveLanguage), toast: null, snapshots: kept });
+  },
+
+  resetPracticeGames: () => {
+    // Replace and delete in one set: switching would save the old board straight back.
+    const { liveLanguage, snapshots } = get();
+    const kept = { ...snapshots };
+    for (const d of ['easy', 'hard', 'extreme'] as const) delete kept[snapshotKey(liveLanguage, d)];
+    set({ ...freshGame(liveLanguage), lastDifficulty: 'easy', toast: null, snapshots: kept });
   },
 
   switchDifficulty: (newDiff) => {

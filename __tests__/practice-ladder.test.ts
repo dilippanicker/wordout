@@ -12,6 +12,9 @@ import { useGameStore } from '../store/gameStore';
 import { useQuordleStore, resyncQuordleToSettings } from '../store/quordleStore';
 import { useDailyStore } from '../store/dailyStore';
 import * as progressTop from '../store/practiceProgress';
+import { useStatsStore } from '../store/statsStore';
+import { confirmRestartPractice } from '../utils/abandon';
+import { Alert } from 'react-native';
 import answersJson from '../assets/wordlists/answers_en_us.json';
 
 const mockStorage: Record<string, string> = {};
@@ -288,6 +291,113 @@ describe('↺ New Game', () => {
   });
 });
 
+// ── Practice resets ──────────────────────────────────────────────────────────
+
+const DIFFS = ['easy', 'hard', 'extreme'] as const;
+
+function finishLevel(n: number, outcomes: ('won' | 'lost')[]) {
+  outcomes.forEach((o, i) => {
+    TOP.progress.goToPracticeBoard(n, DIFFS[i]);
+    finish(TOP, o);
+  });
+}
+// The board for (n, d) after switching to it.
+function visit(n: number, d: 'easy' | 'hard' | 'extreme') {
+  TOP.progress.goToPracticeBoard(n, d);
+  const s = n === 1 ? TOP.game.getState() : TOP.quordle.getState();
+  return { status: s.gameStatus, guesses: s.guesses.length, currentGuess: s.currentGuess };
+}
+const FRESH = { status: 'playing', guesses: 0, currentGuess: '' };
+
+describe('↺ on a board count with all three difficulties finished', () => {
+  beforeEach(reset);
+
+  test.each([1, 3])('%i-out: all three are cleared and it lands on Easy', (n) => {
+    TOP.progress.goToPracticeBoard(2, 'hard');
+    TOP.quordle.setState({ currentGuess: 'RE' });            // another level's game
+    finishLevel(n, ['lost', 'won', 'won']);                  // ends on Extreme
+    expect(TOP.progress.isPracticeLevelFinished(n)).toBe(true);
+
+    TOP.progress.practiceNewGame();
+    expect(where()).toEqual({ level: n, diff: 'easy' });
+    for (const d of DIFFS) expect(visit(n, d)).toEqual(FRESH);
+    expect(visit(2, 'hard').currentGuess).toBe('RE');
+  });
+
+  test.each([1, 3])('%i-out: with one unfinished, only the game on screen is reset', (n) => {
+    finishLevel(n, ['lost', 'won']);                         // Extreme never played
+    TOP.progress.goToPracticeBoard(n, 'hard');
+    TOP.progress.practiceNewGame();
+    expect(where()).toEqual({ level: n, diff: 'hard' });
+    expect(visit(n, 'hard')).toEqual(FRESH);
+    expect(visit(n, 'easy').status).toBe('lost');
+  });
+});
+
+describe('Restart Practice', () => {
+  beforeEach(() => { reset(); for (const k of Object.keys(mockStorage)) delete mockStorage[k]; });
+
+  const gbKeys = (snaps: Record<string, unknown>) =>
+    JSON.stringify(Object.entries(snaps).filter(([k]) => k.startsWith('en_gb')).sort());
+  const protectedState = () => JSON.stringify({
+    games: TOP.daily.getState().games,
+    answers: TOP.daily.getState().dailyAnswers,
+    diff: TOP.daily.getState().activeDailyDifficulty,
+    stats: useStatsStore.getState().byMode,
+    gb: [gbKeys(TOP.game.getState().snapshots), gbKeys(TOP.quordle.getState().snapshots)],
+  });
+
+  const type = (n: number, currentGuess: string) =>
+    n === 1 ? TOP.game.setState({ currentGuess }) : TOP.quordle.setState({ currentGuess });
+
+  function seed() {
+    TOP.settings.getState().setLanguage('en_gb');
+    for (const n of [1, 2]) {                                // en_gb: a lost Easy and a typed Hard
+      TOP.progress.goToPracticeBoard(n, 'easy'); finish(TOP, 'lost');
+      TOP.progress.goToPracticeBoard(n, 'hard'); type(n, 'GB');
+      TOP.progress.goToPracticeBoard(n, 'easy');
+    }
+    TOP.settings.getState().setLanguage('en_us');
+    for (const n of PRACTICE_LEVELS) for (const d of DIFFS) {
+      TOP.progress.goToPracticeBoard(n, d);
+      type(n, 'RE');
+    }
+    TOP.daily.getState().startOrResumeDailyGame('easy');
+    TOP.progress.goToDaily();                                // restart from Daily, n-out idle
+  }
+
+  test('clears all Practice for the language; Daily, stats and the other language are intact', () => {
+    seed();
+    const before = protectedState();
+    expect(before).toContain('en_gb-hard');
+
+    TOP.progress.restartPractice();
+    expect(protectedState()).toBe(before);
+    expect(where()).toEqual({ level: 1, diff: 'easy' });
+    expect(TOP.daily.getState().activeWordleMode).toBe('practice');
+    expect(TOP.game.getState().lastPracticeLevel).toBe(1);
+    for (const n of PRACTICE_LEVELS) for (const d of DIFFS) expect(visit(n, d)).toEqual(FRESH);
+  });
+
+  test('cancel in the dialog changes nothing; confirm restarts', () => {
+    seed();
+    const spy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const all = () => JSON.stringify([TOP.settings, TOP.game, TOP.quordle, TOP.daily].map(s => s.getState()));
+    const before = all();
+
+    confirmRestartPractice(TOP.progress.restartPractice);
+    const [, message, buttons] = spy.mock.calls[0];
+    expect(message).toBe('Clear all Practice games, 1-out to 8-out?');
+    buttons!.find(b => b.style === 'cancel')!.onPress?.();
+    expect(all()).toBe(before);
+
+    buttons!.find(b => b.style === 'destructive')!.onPress!();
+    expect(TOP.daily.getState().activeWordleMode).toBe('practice');
+    expect(TOP.game.getState().currentGuess).toBe('');
+    spy.mockRestore();
+  });
+});
+
 // ── Daily <-> Practice ───────────────────────────────────────────────────────
 
 describe('Daily <-> Practice', () => {
@@ -477,7 +587,7 @@ describe('startup routing', () => {
     expectDaily(await relaunch(), 'easy');
   });
 
-  test.each([1, 2])('closed in Practice (%i-out) with today\'s Daily shown but unplayed -> Daily', async (n) => {
+  test.each([1, 2])('closed in Practice (%i-out) with today\'s Daily shown but unfinished -> Daily', async (n) => {
     const A = await closedInPractice(n);
     A.progress.goToDaily();
     A.daily.getState().startOrResumeDailyGame('easy');       // what showing the board does
@@ -506,12 +616,32 @@ describe('startup routing', () => {
     expectPractice(await relaunch(), 1);
   });
 
-  test('a Daily with guesses in it is not unplayed: reopen where the player left off', async () => {
+  test('a Daily in progress is unfinished -> Daily', async () => {
     const A = await closedInPractice(1);
     A.daily.getState().startOrResumeDailyGame('easy');
     const games = A.daily.getState().games;
     A.daily.setState({ games: { ...games, easy: { ...games.easy, guesses: [{ word: 'CIGAR', results: [] }] } } });
-    expectPractice(await relaunch(), 1);
+    expectDaily(await relaunch(), 'easy');
+  });
+
+  test('Daily all done: 📅 still shows the finished results', async () => {
+    const A = await closedInPractice(2);
+    setDaily(A, 0, allWon);
+    const B = await relaunch();
+    const before = JSON.stringify(B.daily.getState().games);
+    B.progress.goToDaily();
+    expect(B.daily.getState().activeWordleMode).toBe('daily');
+    expect(B.settings.getState().gameMode).toBe('wordle');
+    expect(JSON.stringify(B.daily.getState().games)).toBe(before);
+    expect(B.daily.getState().games.easy.status).toBe('completed');
+  });
+
+  test('upgrading from n-out with no lastPracticeLevel: 🎮 still returns to that board', async () => {
+    const A = await closedInPractice(4);
+    A.game.getState().setLastPracticeLevel(1);
+    const B = await relaunch();
+    B.progress.restoreLastPracticeBoard();
+    expect(where(B).level).toBe(4);
   });
 
   test('Daily done + in n-out never leaves a Daily flag behind', async () => {

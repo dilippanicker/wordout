@@ -72,6 +72,9 @@ interface QuordleState {
   setWaveDone: (boardIndex: number) => void;
   setCelebrationShown: (v: boolean) => void;
   newGame: () => void;
+  // Clears the live language's saved games — all difficulties of board count n, or of every
+  // board count when n is omitted — including the live board if it is one of them.
+  resetPracticeGames: (n?: number) => void;
   // Returns the difficulty now active for board count n (its last-played difficulty,
   // or 'easy' if n has never been visited) — callers must pass this to setDifficulty().
   switchBoardCount: (n: number) => Difficulty;
@@ -252,6 +255,19 @@ export const useQuordleStore = create<QuordleState>()(persist((set, get) => {
       const newSnapshots = { ...snapshots };
       delete newSnapshots[snapshotKey(language, difficulty, boardCount)];
       set({ ...initialState(language, boardCount), snapshots: newSnapshots });
+    },
+
+    resetPracticeGames: (n) => {
+      // Replace and delete in one set: switching would save the old board straight back.
+      const { liveLanguage: language, boardCount, snapshots, lastDifficultyByBoardCount } = get();
+      const prefix = `${language}-`;
+      const kept = Object.fromEntries(Object.entries(snapshots).filter(([key]) =>
+        !(key.startsWith(prefix) && (n === undefined || key.endsWith(`-${n}`)))));
+      set({
+        ...(n === undefined || n === boardCount ? initialState(language, boardCount, 'easy') : {}),
+        snapshots: kept,
+        lastDifficultyByBoardCount: n === undefined ? {} : { ...lastDifficultyByBoardCount, [n]: 'easy' },
+      });
     },
 
     switchBoardCount: (n) => {

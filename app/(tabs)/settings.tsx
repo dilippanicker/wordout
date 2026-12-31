@@ -7,8 +7,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSettingsStore, Language, BOARD_COUNTS, BoardCount, Difficulty, maxGuessesForDifficulty } from '@/store/settingsStore';
 import { useQuordleStore } from '@/store/quordleStore';
 import { useGameStore } from '@/store/gameStore';
-import { selectBoardCount } from '@/store/practiceProgress';
-import { isGameInProgress, confirmAbandon } from '@/utils/abandon';
+import { restartPractice, selectBoardCount } from '@/store/practiceProgress';
+import { isGameInProgress, confirmAbandon, confirmRestartPractice } from '@/utils/abandon';
 import { HelpModal } from '@/components/HelpModal';
 
 export default function SettingsScreen() {
@@ -159,6 +159,23 @@ export default function SettingsScreen() {
           <SwitchRow label="Dark Theme" value={darkTheme} onChange={setDarkTheme} textColor={colors.text as string} />
           <SwitchRow label="Color Blind Mode" description="High-contrast orange and blue" value={colorBlindMode} onChange={setColorBlindMode} textColor={colors.text as string} />
           <SwitchRow label="Swap ⏎ and ⌫ positions" value={enterOnRight} onChange={setEnterOnRight} textColor={colors.text as string} last />
+        </View>
+
+        {/* ── Practice ──────────────────────────────────────────────── */}
+        <Text style={styles.sectionHeader}>PRACTICE</Text>
+        <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Pressable
+            style={[styles.row, { backgroundColor: colors.card }]}
+            onPress={() => confirmRestartPractice(() => {
+              restartPractice();
+              router.navigate('/(tabs)/' as never);
+            })}
+          >
+            <View style={styles.labelGroup}>
+              <Text style={[styles.label, { color: colors.text as string }]}>Restart Practice</Text>
+              <Text style={styles.description}>Daily games and stats are kept</Text>
+            </View>
+          </Pressable>
         </View>
 
         {/* ── Footer ────────────────────────────────────────────────── */}
